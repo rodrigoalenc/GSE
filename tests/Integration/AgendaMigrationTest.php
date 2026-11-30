@@ -27,11 +27,12 @@ final class AgendaMigrationTest extends TestCase
         DatabaseInitializer::initialize($pdo);
         DatabaseInitializer::initialize($pdo);
 
-        $this->assertSame(26, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
-        $this->assertSame(['Aviso existente', 1, null, null], $pdo->query(
-            'SELECT titulo,revisao,tipo,excluido_em FROM agenda_avisos WHERE id=7'
+        $this->assertSame(27, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(['Aviso existente', 1, null, null, 0], $pdo->query(
+            'SELECT titulo,revisao,tipo,excluido_em,repetir_mensal FROM agenda_avisos WHERE id=7'
         )->fetch(PDO::FETCH_NUM));
         $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations WHERE version=25')->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations WHERE version=27')->fetchColumn());
         $this->assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll());
     }
 

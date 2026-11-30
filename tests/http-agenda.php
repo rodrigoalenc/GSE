@@ -52,4 +52,41 @@ checkHttp(request('POST', $agendaUrl . '/importar', $cookieAdmin, $agendaConfirm
 $agendaRepetido = request('POST', $agendaUrl . '/importar', $cookieAdmin, $agendaConfirmar);
 checkHttp($agendaRepetido['status'] === 422 && str_contains($agendaRepetido['body'], 'já foi utilizada'),
     'Agenda recusa a reutilização do token de prévia');
+
+$agendaOcorrencia = (new DateTimeImmutable($agendaHoje))->modify('+2 days');
+$agendaDataFutura = $agendaOcorrencia->format('Y-m-d');
+$agendaInicioMensal = $agendaOcorrencia->modify('-4 years')->format('Y-m-d');
+$agendaMensalFields = array_replace($agendaFields, [
+    'data_aviso'=>$agendaInicioMensal, 'data'=>$agendaDataFutura, 'titulo'=>'Fechamento mensal da secretaria',
+    'descricao'=>'Conferir documentação', 'repetir_mensal'=>'1',
+]);
+$agendaInvalido = request('POST', $agendaUrl . '/cadastrar', $cookieAdmin, array_replace($agendaMensalFields, ['titulo'=>'']));
+checkHttp($agendaInvalido['status'] === 422
+    && preg_match('/name="repetir_mensal"[^>]+checked/', $agendaInvalido['body']) === 1,
+    'Agenda preserva a repetição escolhida ao corrigir um aviso');
+$agendaMensal = request('POST', $agendaUrl . '/cadastrar', $cookieAdmin, $agendaMensalFields);
+$agendaMensalId = (int) $agendaDb->query("SELECT id FROM agenda_avisos WHERE titulo='Fechamento mensal da secretaria' AND repetir_mensal=1")->fetchColumn();
+checkHttp($agendaMensal['status'] === 302 && $agendaMensalId > 0, 'Agenda salva a série mensal a partir da data inicial');
+foreach (['mes', 'semana'] as $agendaVisaoMensal) {
+    $agendaOcorrenciaPage = request('GET', $agendaUrl . '?data=' . $agendaDataFutura . '&visao=' . $agendaVisaoMensal, $cookieAdmin);
+    checkHttp($agendaOcorrenciaPage['status'] === 200 && str_contains($agendaOcorrenciaPage['body'], 'id="agenda-dia-' . $agendaDataFutura . '"')
+        && str_contains($agendaOcorrenciaPage['body'], 'Fechamento mensal da secretaria') && str_contains($agendaOcorrenciaPage['body'], 'Excluir série'),
+        'Agenda apresenta a ocorrência mensal e o alcance da exclusão na visão ' . $agendaVisaoMensal);
+}
+$agendaPainelMensal = request('GET', $baseUrl . '/dashboard', $cookieAdmin);
+checkHttp(str_contains($agendaPainelMensal['body'], '#agenda-dia-' . $agendaDataFutura)
+    && str_contains($agendaPainelMensal['body'], 'Fechamento mensal da secretaria'),
+    'Painel vincula o aviso mensal à data da próxima ocorrência');
+$agendaEditarMensal = request('GET', $agendaUrl . '?data=' . $agendaDataFutura . '&visao=semana&editar=' . $agendaMensalId, $cookieAdmin);
+checkHttp(str_contains($agendaEditarMensal['body'], 'Editar série mensal')
+    && preg_match('/name="data_aviso"[^>]+value="' . $agendaInicioMensal . '"/', $agendaEditarMensal['body']) === 1,
+    'Editar uma ocorrência carrega a data inicial da série');
+$agendaSalvoMensal = request('POST', $agendaUrl . '/editar/' . $agendaMensalId, $cookieAdmin,
+    array_replace($agendaMensalFields, ['titulo'=>'Fechamento mensal atualizado', 'revisao'=>'1']));
+checkHttp($agendaSalvoMensal['status'] === 302 && str_contains($agendaSalvoMensal['headers']['location'] ?? '', 'data=' . $agendaDataFutura),
+    'Editar uma série mantém o período que estava aberto');
+checkHttp(request('POST', $agendaUrl . '/excluir/' . $agendaMensalId, $cookieAdmin,
+    array_replace($agendaMensalFields, ['revisao'=>'2']))['status'] === 302
+    && !str_contains(request('GET', $agendaUrl . '?data=' . $agendaDataFutura, $cookieAdmin)['body'], 'Fechamento mensal atualizado'),
+    'Excluir a série retira suas ocorrências e mantém o registro original');
 $agendaDb = null;

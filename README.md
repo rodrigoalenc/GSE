@@ -20,7 +20,7 @@ No Windows:
 
 O instalador verifica SHA256 de distribuições oficiais e usa `%LOCALAPPDATA%/GSE`; não altera o PHP global. `GSE_PHP_BINARY` permite selecionar outro executável compatível. Em Linux, use os comandos Composer com o PHP corrigido do servidor e execute `php bin/runtime-check.php` antes de liberar HTTP. A versão do executável SQLite de terminal não comprova a biblioteca carregada pelo PDO.
 
-**Migração por CLI, em manutenção:** pare requisições e agendadores escritores, valide o backup conjunto de banco/PDF/chaveiro e rode a versão compatível do código. `php bin/init-db.php` aplica versões ausentes até **25**; a migração de proteção v17 em banco existente mantém o procedimento explícito de `bin/security.php`. Execute como o proprietário do banco e das chaves; no servidor configurado com arquivos privados de www-data, use `sudo -u www-data php bin/init-db.php`. Requisições web só verificam compatibilidade e não migram o banco. O servidor de desenvolvimento não inicializa o banco ao iniciar.
+**Migração por CLI, em manutenção:** pare requisições e agendadores escritores, valide o backup conjunto de banco/PDF/chaveiro e rode a versão compatível do código. `php bin/init-db.php` aplica versões ausentes até **27**; a migração de proteção v17 em banco existente mantém o procedimento explícito de `bin/security.php`. Execute como o proprietário do banco e das chaves; no servidor configurado com arquivos privados de www-data, use `sudo -u www-data php bin/init-db.php`. Requisições web só verificam compatibilidade e não migram o banco. O servidor de desenvolvimento não inicializa o banco ao iniciar.
 
 Documentação vigente:
 
@@ -41,7 +41,7 @@ Entrega funcional e endurecida do Gestor de Secretaria Escolar:
 - UC006 — contratos, folhas, produtos e movimentação de estoque;
 - UC007 — relatórios de alunos e situação da DVA.
 
-O sistema usa PHP corrigido de 64 bits, SQLite e MVC sem framework. O esquema atual é **v26**. A revisão de usabilidade acrescenta busca completa, rascunhos de sessão, conferência de edições concorrentes, pedidos em etapas e transferência/retorno escolar com histórico. Consulte [o escopo e a validação](Documentação/USABILIDADE-2026-10-23.md). O aceite institucional depende do ambiente e dos usuários reais.
+O sistema usa PHP corrigido de 64 bits, SQLite e MVC sem framework. O esquema atual é **v27**. A revisão de usabilidade acrescenta busca completa, rascunhos de sessão, conferência de edições concorrentes, pedidos em etapas e transferência/retorno escolar com histórico. Consulte [o escopo e a validação](Documentação/USABILIDADE-2026-10-23.md). O aceite institucional depende do ambiente e dos usuários reais.
 
 ## Módulo 4 — instalação e operação
 
@@ -377,7 +377,7 @@ Quando HTTPS é reconhecido com segurança, o sistema ativa cookie `Secure`, HST
 
 O banco permanece fora de `public/`; em produção essa regra é validada e uma configuração insegura é recusada. No Linux, diretório e arquivos SQLite/`-wal`/`-shm` recebem permissões restritivas. No Windows, o código não tenta aplicar modos POSIX; use ACLs NTFS para o usuário do serviço.
 
-`schema_migrations` controla versões individuais de 1 a 26. `php bin/init-db.php` exige `GSE_KEYRING_PATH` e pode ser repetido em bancos já protegidos; bancos existentes com usuários exigem a migração explícita v17 antes de abrir o HTTP. A inicialização por CLI cria esquema limpo ou aplica somente versões ausentes, em ordem, sem apagar tabelas/Models futuros. As versões 5 a 11 acrescentam o ciclo de vida de alunos, dados de turmas, histórico da DVA, recursos de auditoria, preferência de alertas, controle idempotente de entregas, comparação Unicode persistida e convergência estrutural do schema. A v12 profissionaliza o Arquivo Passivo sem apagar registros legados. A v13 acrescenta autoria, PDFs privados, renovação e exclusão lógica das certidões e controle diário de entregas. A v14 adiciona revisão às listas de fornecedores/tipos e registro de tentativas de notificação. A v15 acrescenta contratos/notas/produtos, valores em centavos, limites e movimentos de estoque, registro de operações e preservação dos valores legados. A v16 corrige indicadores de localização incompleta e impede novos registros completos sem caixa ou posição. As versões 17 a 21 acrescentam proteção de dados, aditivos, movimentação e progressão anual, revisões de edição e índices.
+`schema_migrations` controla versões individuais de 1 a 27. `php bin/init-db.php` exige `GSE_KEYRING_PATH` e pode ser repetido em bancos já protegidos; bancos existentes com usuários exigem a migração explícita v17 antes de abrir o HTTP. A inicialização por CLI cria esquema limpo ou aplica somente versões ausentes, em ordem, sem apagar tabelas/Models futuros. As versões 5 a 11 acrescentam o ciclo de vida de alunos, dados de turmas, histórico da DVA, recursos de auditoria, preferência de alertas, controle idempotente de entregas, comparação Unicode persistida e convergência estrutural do schema. A v12 profissionaliza o Arquivo Passivo sem apagar registros legados. A v13 acrescenta autoria, PDFs privados, renovação e exclusão lógica das certidões e controle diário de entregas. A v14 adiciona revisão às listas de fornecedores/tipos e registro de tentativas de notificação. A v15 acrescenta contratos/notas/produtos, valores em centavos, limites e movimentos de estoque, registro de operações e preservação dos valores legados. A v16 corrige indicadores de localização incompleta e impede novos registros completos sem caixa ou posição. As versões 17 a 21 acrescentam proteção de dados, aditivos, movimentação e progressão anual, revisões de edição e índices.
 
 | Versão | Alteração |
 |---|---|
@@ -403,6 +403,8 @@ O banco permanece fora de `public/`; em produção essa regra é validada e uma 
 | 23 | Prazo de faturamento por nota |
 | 24 | Permissões de funcionários |
 | 25 | Avisos da agenda com autoria, revisão e exclusão lógica |
+| 26 | Catálogo de produtos por fornecedor e saldo compartilhado entre notas |
+| 27 | Repetição mensal dos avisos da Agenda, com avisos anteriores mantidos como únicos |
 
 Na atualização legada, todos os alunos permanecem ativos, `atualizado_em` deriva do timestamp de criação quando disponível e anos letivos desconhecidos continuam nulos. A v6 reconstrói a restrição antiga de turmas com `foreign_keys` alterado somente fora da transação, preserva IDs e o mapa exato `aluno_id → id_turma`, compara contagens e IDs de alunos/turmas/DVAs e exige `PRAGMA foreign_key_check` vazio antes do commit e após restaurar a proteção. Qualquer divergência provoca rollback. Para múltiplas DVAs antigas, a vigente é escolhida deterministicamente por `criado_em` e, em empate, pelo maior ID; as demais viram históricas sem datas fabricadas.
 
@@ -421,7 +423,7 @@ O SQLite exige `foreign_keys=OFF` fora da transação para essa substituição d
 Antes da produção, ensaie com uma cópia recente em homologação, com a mesma versão de PHP, `ext-intl` e SQLite. Interrompa escritas, execute `php bin/init-db.php` na cópia e valide:
 
 ```sql
-PRAGMA user_version;       -- deve retornar 21 na versão atual
+PRAGMA user_version;       -- deve retornar 27 na versão atual
 PRAGMA foreign_key_check;  -- não deve retornar linhas
 PRAGMA integrity_check;    -- deve retornar ok
 PRAGMA table_info(turmas);
@@ -476,7 +478,7 @@ Ao salvar nesse fluxo, os registros são ordenados por caixa e por `nome_normali
 
 A seleção é revalidada sob `BEGIN IMMEDIATE`; a próxima caixa é calculada dentro da transação. Liberação de posições, inclusão, renumeração, auditoria obrigatória e recibo idempotente confirmam ou revertem juntos. Repetir o mesmo envio retorna o registro original. Os contratos existentes de edição, importação CSV e movimentação escolar permanecem próprios desses fluxos; a reorganização global descrita aqui é executada pelo **Novo Registro**.
 
-O Arquivo Passivo corresponde à entrega original do Módulo 3 na v12. Nesta branch, os Módulos 1–5 estão implementados e o banco atual usa `PRAGMA user_version=21`, com versões 1–21 em `schema_migrations`.
+O Arquivo Passivo corresponde à entrega original do Módulo 3 na v12. Nesta branch, os Módulos 1–5 estão implementados e o banco atual usa `PRAGMA user_version=27`, com versões 1–27 em `schema_migrations`.
 
 O Arquivo Passivo oferece painel de caixas, contagem por caixa, busca por nome sem acento e por número, filtro, paginação, ordenação permitida, cadastro avulso com numeração automática, detalhes, edição, exclusão lógica, restauração, importação CSV aditiva com prévia, numeração automática no envio em lote, exportação TXT e vínculo explícito de alunos inativos. Funcionários e administradores autenticados consultam, criam, editam, organizam por caixa, excluem logicamente, consultam excluídos e exportam. Somente administradores restauram, importam e enviam um aluno inativo ao passivo. A exclusão preserva os dados e a auditoria; sua interpretação acadêmica permanece pendente. Novos cadastros possuem caixa e posição completas; somente registros históricos incompletos podem continuar pendentes, sem localização inventada.
 
@@ -491,7 +493,7 @@ A migração v12 cria backup SQLite validado antes de escrever, executa `BEGIN I
 Homologue a v12 em uma cópia com a mesma versão de PHP, SQLite e `ext-intl`. Valide o backup em `backups/` ao lado do arquivo resolvido por `DB_PATH` (padrão `database/backups`), compare contagens/IDs/sequências, confirme a ausência de `alunos_passivo_v12` e execute:
 
 ```sql
-PRAGMA user_version;       -- 21 na versão atual (12 na entrega original do Módulo 3)
+PRAGMA user_version;       -- 27 na versão atual (12 na entrega original do Módulo 3)
 PRAGMA foreign_key_check;  -- nenhuma linha
 PRAGMA integrity_check;    -- ok
 ```
@@ -515,6 +517,8 @@ Rotas adicionais:
 
 Abra **Agenda** para navegar pelo mês ou pela semana. Funcionários e administradores podem consultar e criar avisos. O autor e os administradores podem editar e excluir avisos. O painel mostra avisos e feriados dos próximos sete dias. Os feriados nacionais e de Vicentina são calculados no próprio GSE.
 
+Marque **Repetir todo mês** ao cadastrar ou editar um aviso. A data escolhida é a primeira ocorrência e define o dia das seguintes. A série pula meses sem esse dia e aparece no calendário mensal, na lista semanal e nos próximos compromissos do painel. **Editar série** e **Excluir série** se aplicam a todas as ocorrências. A migração v27 acrescenta a opção com a repetição desmarcada para os registros anteriores.
+
 Administradores podem abrir **Importar calendário**, enviar o PDF escolar ou colar o texto, selecionar os avisos reconhecidos e confirmar. PDFs escaneados precisam de texto transcrito ou extraído por OCR. A prévia tem validade de 15 minutos. A migração v25 cria a agenda e acrescenta revisão e exclusão lógica aos avisos legados que já existam na mesma base.
 
 Em **Etiquetas**, o modelo **Pasta de aluno** imprime duas fichas independentes por folha A4. O modelo **Arquivo passivo** imprime Caixa e Livro em páginas separadas e aceita listas TXT e XML do Word. Os dados digitados ficam na página até ela ser fechada ou limpa.
@@ -533,7 +537,7 @@ composer security-check
 composer check
 ```
 
-PHPUnit usa bancos temporários e cobre autenticação, bloqueio/expiração, sessões, senha temporária, CSRF, autorização, usuários, último administrador, alunos, turmas, DVA, semáforo, rollback, notificações, auditoria, headers, host/proxy/HTTPS, migrações até v26, limites/tokens/integridade do CSV e SQLite, certidões e estoque. `tests/http-smoke.php` inicia servidores temporários e testa fluxos HTTP dos cinco módulos em Windows/Linux, incluindo permissões do Arquivo Passivo, PDFs privados, contratos e exportação de relatórios. No PowerShell, `tests/manual-http.ps1` é um wrapper equivalente.
+PHPUnit usa bancos temporários e cobre autenticação, bloqueio/expiração, sessões, senha temporária, CSRF, autorização, usuários, último administrador, alunos, turmas, DVA, semáforo, rollback, notificações, auditoria, headers, host/proxy/HTTPS, migrações até v27, limites/tokens/integridade do CSV e SQLite, certidões e estoque. `tests/http-smoke.php` inicia servidores temporários e testa fluxos HTTP dos cinco módulos em Windows/Linux, incluindo permissões do Arquivo Passivo, PDFs privados, contratos e exportação de relatórios. No PowerShell, `tests/manual-http.ps1` é um wrapper equivalente.
 
 As regressões de auditoria provocam falhas no log e conferem rollback dos dados, histórico, preferências e versões. A criação inicial do administrador é testada pela CLI, inclusive com dois processos concorrentes; um rehash tardio não pode desfazer um reset de senha. Os testes de backup cobrem WAL sem checkpoint, restauração independente, permissões, CSRF, confirmação de senha, arquivos inexistentes e falhas de auditoria na geração e no download. Testes de permissões POSIX e links simbólicos precisam executar no Linux.
 

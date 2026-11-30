@@ -27,6 +27,7 @@ $agendaAdmin = Auth::isAdmin();
 $agendaActor = (int) ($_SESSION['usuario_id'] ?? 0);
 $canEdit = static fn (array $aviso): bool => $agendaAdmin || (int) $aviso['usuario_id'] === $agendaActor;
 $editando = $edicao !== null;
+$editandoSerie = ($edicao['repetir_mensal'] ?? 0) === 1;
 ?>
 
 <div class="agenda-page">
@@ -114,21 +115,21 @@ $editando = $edicao !== null;
                     <?php foreach ($itens as $item): ?>
                         <?php if ($item['feriado']): ?>
                             <p class="agenda-item agenda-evento-feriado"><strong><?= e($item['titulo']) ?></strong><span><?= e($item['tipo']) ?></span></p>
-                        <?php else: ?>
+                        <?php else: $mensal = $item['repetir_mensal'] === 1; ?>
                             <details class="agenda-item agenda-evento-aviso"<?= $semana ? ' open' : '' ?>>
-                                <summary><strong><?= e($item['titulo']) ?></strong><span><?= e($item['tipo'] ?? 'Aviso') ?></span></summary>
+                                <summary><strong><?= e($item['titulo']) ?></strong><span><?= e(($item['tipo'] ?? 'Aviso') . ($mensal ? ' mensal' : '')) ?></span></summary>
                                 <div class="agenda-item-conteudo">
                                     <?php if (trim((string) ($item['descricao'] ?? '')) !== ''): ?><p class="agenda-descricao"><?= e($item['descricao']) ?></p><?php endif; ?>
                                     <?php if (!empty($item['autor_nome'])): ?><p class="agenda-autoria">Por <?= e($item['autor_nome']) ?></p><?php endif; ?>
                                     <?php if ($canEdit($item)): ?>
                                     <div class="agenda-actions">
-                                        <a class="btn-secondary" href="<?= e($link($data, $visao, ['editar' => (int) $item['id']])) ?>#agenda-form">Editar</a>
-                                        <form method="post" action="<?= e(url('agenda/excluir/' . (int) $item['id'])) ?>" data-confirm-status="Excluir este aviso da agenda?">
+                                        <a class="btn-secondary" href="<?= e($link($data, $visao, ['editar' => (int) $item['id']])) ?>#agenda-form"><?= $mensal ? 'Editar série' : 'Editar' ?></a>
+                                        <form method="post" action="<?= e(url('agenda/excluir/' . (int) $item['id'])) ?>" data-confirm-status="<?= $mensal ? 'Excluir a série inteira e retirar todas as ocorrências da agenda?' : 'Excluir este aviso da agenda?' ?>">
                                             <input type="hidden" name="_csrf_token" value="<?= e(csrf_token()) ?>">
                                             <input type="hidden" name="revisao" value="<?= (int) $item['revisao'] ?>">
                                             <input type="hidden" name="data" value="<?= e($iso) ?>">
                                             <input type="hidden" name="visao" value="<?= e($visao) ?>">
-                                            <button class="btn-secondary" type="submit">Excluir</button>
+                                            <button class="btn-secondary" type="submit"><?= $mensal ? 'Excluir série' : 'Excluir' ?></button>
                                         </form>
                                     </div>
                                     <?php endif; ?>
@@ -141,7 +142,8 @@ $editando = $edicao !== null;
         </section>
 
         <section id="agenda-form" class="relatorio agenda-form" aria-labelledby="agenda-form-titulo">
-            <h2 id="agenda-form-titulo"><?= $editando ? 'Editar aviso' : 'Novo aviso' ?></h2>
+            <h2 id="agenda-form-titulo"><?= $editandoSerie ? 'Editar série mensal' : ($editando ? 'Editar aviso' : 'Novo aviso') ?></h2>
+            <?php if ($editandoSerie): ?><p>As alterações neste formulário valem para toda a série.</p><?php endif; ?>
             <?php if ($errors !== []): ?>
                 <ul class="error-message" role="alert"><?php foreach ($errors as $erro): ?><li><?= e($erro) ?></li><?php endforeach; ?></ul>
             <?php endif; ?>
@@ -150,7 +152,11 @@ $editando = $edicao !== null;
                 <input type="hidden" name="data" value="<?= e($iso) ?>">
                 <input type="hidden" name="visao" value="<?= e($visao) ?>">
                 <?php if ($editando): ?><input type="hidden" name="revisao" value="<?= (int) $edicao['revisao'] ?>"><?php endif; ?>
-                <div class="agenda-campo"><label for="agenda-data">Data</label><input id="agenda-data" type="date" name="data_aviso" required value="<?= e($dados['data_aviso'] ?? $iso) ?>"></div>
+                <div class="agenda-campo"><label for="agenda-data"><?= $editandoSerie ? 'Data inicial' : 'Data' ?></label><input id="agenda-data" type="date" name="data_aviso" required value="<?= e($dados['data_aviso'] ?? $iso) ?>"></div>
+                <div class="agenda-repeticao">
+                    <label for="agenda-repetir"><input id="agenda-repetir" type="checkbox" name="repetir_mensal" value="1" aria-describedby="agenda-repetir-ajuda"<?= $dados['repetir_mensal'] ? ' checked' : '' ?>> Repetir todo mês</label>
+                    <small id="agenda-repetir-ajuda">Repete no mesmo dia, a partir da data escolhida. Meses sem esse dia são pulados.</small>
+                </div>
                 <div class="agenda-campo"><label for="agenda-titulo">Título</label><input id="agenda-titulo" name="titulo" maxlength="120" required value="<?= e($dados['titulo'] ?? '') ?>"></div>
                 <div class="agenda-campo"><label for="agenda-descricao">Descrição</label><textarea id="agenda-descricao" name="descricao" rows="4" maxlength="1000"><?= e($dados['descricao'] ?? '') ?></textarea></div>
                 <div class="agenda-actions">

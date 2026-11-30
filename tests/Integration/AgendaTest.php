@@ -65,6 +65,40 @@ final class AgendaTest extends DatabaseTestCase
         $this->assertCount(1, $agenda->listar('2028-02-01', '2028-02-29'));
     }
 
+    public function testMonthlyNoticeKeepsItsDayAndOnlyAppearsOnValidDatesAfterTheStart(): void
+    {
+        $actor = $this->insertUsuario('Autor Recorrência', 'funcionario');
+        $agenda = new Agenda();
+        $id = $agenda->cadastrar($actor, '2026-12-31', 'Fechamento mensal', '', true);
+        $this->assertIsInt($id);
+        $this->assertNull($agenda->cadastrar($actor, '2026-12-31', 'Fechamento mensal', '', true));
+        $this->assertIsInt($agenda->cadastrar($actor, '2027-02-28', 'Aviso único', ''));
+
+        $this->assertSame([], $agenda->listar('2026-12-01', '2026-12-30'));
+        $rows = $agenda->listar('2026-12-31', '2027-04-30');
+        $this->assertSame(['2026-12-31', '2027-01-31', '2027-02-28', '2027-03-31'], array_column($rows, 'data_aviso'));
+        $this->assertSame($id, $rows[3]['id']);
+        $this->assertSame('2026-12-31', $agenda->buscarParaEdicao($actor, $id)['data_aviso']);
+        $this->assertSame(2, (int) $this->pdo->query('SELECT COUNT(*) FROM agenda_avisos')->fetchColumn());
+    }
+
+    public function testRecurrenceCanBeChangedOrRemovedThroughTheSameSeries(): void
+    {
+        $actor = $this->insertUsuario('Autor Série Agenda', 'funcionario');
+        $agenda = new Agenda();
+        $id = $agenda->cadastrar($actor, '2028-01-29', 'Reunião mensal', '', true);
+        $this->assertIsInt($id);
+        $this->assertSame(['2028-02-29'], array_column($agenda->listar('2028-02-27', '2028-03-04'), 'data_aviso'));
+        $this->assertTrue($agenda->editar($actor, $id, 1, '2028-01-15', 'Reunião remarcada', '', true));
+        $this->assertSame(['2028-02-15'], array_column($agenda->listar('2028-02-01', '2028-02-29'), 'data_aviso'));
+        $this->assertTrue($agenda->editar($actor, $id, 2, '2028-01-15', 'Reunião remarcada', '', false));
+        $this->assertSame([], $agenda->listar('2028-02-01', '2028-02-29'));
+        $this->assertTrue($agenda->editar($actor, $id, 3, '2028-01-15', 'Reunião remarcada', '', true));
+        $agenda->excluir($actor, $id, 4);
+        $this->assertSame([], $agenda->listar('2028-02-01', '2028-02-29'));
+        $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM agenda_avisos WHERE excluido_em IS NOT NULL')->fetchColumn());
+    }
+
     public function testImportPreviewAppliesOnlySelectedItemsAndDeduplicatesReimports(): void
     {
         $actor = $this->insertUsuario('Admin Importação Agenda');

@@ -45,7 +45,8 @@ final class DashboardController extends Controller
         $agendaLimite = $hoje->modify('+7 days')->format('Y-m-d');
         $agenda = (new FeriadosAgenda())->listarProximos($hoje, 7);
         foreach ((new Agenda())->listar($agendaHoje, $agendaLimite) as $aviso) {
-            $agenda[] = ['data' => $aviso['data_aviso'], 'titulo' => $aviso['titulo'], 'tipo' => $aviso['tipo'] ?? 'Aviso'];
+            $tipo = ($aviso['tipo'] ?? 'Aviso') . ($aviso['repetir_mensal'] === 1 ? ' mensal' : '');
+            $agenda[] = ['data' => $aviso['data_aviso'], 'titulo' => $aviso['titulo'], 'tipo' => $tipo];
         }
         usort($agenda, static fn (array $a, array $b): int => [$a['data'], $a['titulo']] <=> [$b['data'], $b['titulo']]);
         $viewData = [

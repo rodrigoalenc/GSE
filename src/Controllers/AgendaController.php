@@ -8,7 +8,7 @@ require_once ROOT_PATH . '/src/Services/FeriadosAgenda.php';
 /**
  * @phpstan-import-type Aviso from Agenda
  * @phpstan-type Navegacao array{data:DateTimeImmutable,hoje:DateTimeImmutable,visao:'mes'|'semana'}
- * @phpstan-type Dados array{titulo:string,descricao:string,data_aviso:string}
+ * @phpstan-type Dados array{titulo:string,descricao:string,data_aviso:string,repetir_mensal:bool}
  */
 final class AgendaController extends Controller
 {
@@ -27,7 +27,7 @@ final class AgendaController extends Controller
         $navegacao = $this->navegacao($_POST);
         $dados = $this->dadosFormulario();
         try {
-            $id = (new Agenda())->cadastrar($this->atorId(), $dados['data_aviso'], $dados['titulo'], $dados['descricao']);
+            $id = (new Agenda())->cadastrar($this->atorId(), $dados['data_aviso'], $dados['titulo'], $dados['descricao'], $dados['repetir_mensal']);
         } catch (DomainException $exception) {
             if ($exception->getCode() !== 422) {
                 $this->erroDominio($exception, $this->urlAgenda($navegacao));
@@ -47,7 +47,7 @@ final class AgendaController extends Controller
         $dados = $this->dadosFormulario();
         $revisao = $this->revisaoEnviada();
         try {
-            $alterado = (new Agenda())->editar($this->atorId(), $id, $revisao, $dados['data_aviso'], $dados['titulo'], $dados['descricao']);
+            $alterado = (new Agenda())->editar($this->atorId(), $id, $revisao, $dados['data_aviso'], $dados['titulo'], $dados['descricao'], $dados['repetir_mensal']);
         } catch (DomainException $exception) {
             if ($exception->getCode() !== 422) {
                 $this->erroDominio($exception, $this->urlAgenda($navegacao));
@@ -59,7 +59,7 @@ final class AgendaController extends Controller
             $this->mostrarAgenda($navegacao, $edicao, [$exception->getMessage()], $dados);
             return;
         }
-        $this->redirectWithFlash($this->urlAgenda($navegacao, $dados['data_aviso']), $alterado ? 'success' : 'warning', $alterado
+        $this->redirectWithFlash($this->urlAgenda($navegacao, $dados['repetir_mensal'] ? null : $dados['data_aviso']), $alterado ? 'success' : 'warning', $alterado
             ? 'Aviso atualizado.' : 'O aviso já está com esses dados.');
     }
 
@@ -141,6 +141,7 @@ final class AgendaController extends Controller
                 'titulo' => $edicao['titulo'] ?? '',
                 'descricao' => $edicao['descricao'] ?? '',
                 'data_aviso' => $edicao['data_aviso'] ?? $data->format('Y-m-d'),
+                'repetir_mensal' => ($edicao['repetir_mensal'] ?? 0) === 1,
             ];
         } else {
             $dados['titulo'] = mb_substr($dados['titulo'], 0, Agenda::TITULO_MAX + 1, 'UTF-8');
@@ -182,10 +183,15 @@ final class AgendaController extends Controller
     /** @return Dados */
     private function dadosFormulario(): array
     {
+        $repeticao = $_POST['repetir_mensal'] ?? '0';
+        if (!in_array($repeticao, ['0', '1'], true)) {
+            render_http_error(400, 'Requisição inválida', 'Escolha uma repetição válida para o aviso.', 'agenda');
+        }
         return [
             'titulo' => input_string($_POST['titulo'] ?? ''),
             'descricao' => input_string($_POST['descricao'] ?? ''),
             'data_aviso' => input_string($_POST['data_aviso'] ?? ''),
+            'repetir_mensal' => $repeticao === '1',
         ];
     }
 

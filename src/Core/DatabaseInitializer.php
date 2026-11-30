@@ -15,7 +15,7 @@ require_once __DIR__ . '/BackupSnapshot.php';
 
 final class DatabaseInitializer
 {
-    private const LATEST_VERSION = 26;
+    private const LATEST_VERSION = 27;
 
     public static function latestVersion(): int
     {
@@ -164,8 +164,15 @@ final class DatabaseInitializer
             24 => self::addColumnIfMissing($pdo, 'usuarios', 'staff_grants', 'TEXT NULL'),
             25 => self::migrateAgenda($pdo),
             26 => self::migrateStockCatalog($pdo),
+            27 => self::migrateMonthlyAgendaNotices($pdo),
             default => throw new RuntimeException('Versao de migracao desconhecida.'),
         };
+    }
+
+    private static function migrateMonthlyAgendaNotices(PDO $pdo): void
+    {
+        self::addColumnIfMissing($pdo, 'agenda_avisos', 'repetir_mensal', 'INTEGER NOT NULL DEFAULT 0 CHECK (repetir_mensal IN (0, 1))');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_agenda_mensal ON agenda_avisos (data_aviso) WHERE repetir_mensal = 1 AND excluido_em IS NULL');
     }
 
     private static function migrateStockCatalog(PDO $pdo): void
