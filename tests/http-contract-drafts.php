@@ -50,18 +50,11 @@ function contractDraftLegacyStockFields(string $html,string $formId,int $product
         'abertura'=>'','confirmar_abertura'=>'','tipo'=>'entrada','quantidade'=>'','motivo'=>''];
 }
 
-$draftCreatePage=request('GET',$baseUrl.'/contrato/criar',$cookieAdmin);
-$draftCreate=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,[
-    '_csrf_token'=>csrf($draftCreatePage['body']),'_request_token'=>hiddenValue($draftCreatePage['body'],'_request_token',32),'titulo'=>'Pedido HTTP rascunhos','valor'=>'100,00','fornecedor'=>'',
-    'folhas'=>array_map(static fn(int $number): array => ['observacao'=>'Nota de teste '.$number,'produtos'=>[
-        ['nome'=>'Produto '.$number,'marca'=>'Marca teste','unidade'=>['un','K','Litros'][$number-1],'quantidade'=>'2','preco'=>'3,00'],
-    ]],[1,2,3]),
-]);
-preg_match('#/contrato/detalhes/([0-9]+)#',$draftCreate['headers']['location'] ?? '',$draftCreatedMatch);
-checkHttp(isset($draftCreatedMatch[1]),'Pedido fictício com três notas para regressão de rascunhos');
-$draftContract=(int)$draftCreatedMatch[1];
-$draftUrl=$baseUrl.'/contrato/detalhes/'.$draftContract;
 $draftDb=new PDO('sqlite:'.$database,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$draftContract=seedLegacyHttpOrder($draftDb,'Pedido HTTP rascunhos',array_map(static fn(int $number): array => ['Nota de teste '.$number,[
+    ['Produto '.$number,'Marca teste',['un','K','Litros'][$number-1],2,300],
+]],[1,2,3]));
+$draftUrl=$baseUrl.'/contrato/detalhes/'.$draftContract;
 $draftNotes=$draftDb->query('SELECT * FROM pedido_paginas WHERE id_pedido='.$draftContract.' ORDER BY numero_pagina')->fetchAll();
 $draftProducts=$draftDb->query('SELECT * FROM pedido_produtos WHERE id_pedido='.$draftContract.' ORDER BY numero_pagina')->fetchAll();
 checkHttp(array_column($draftProducts,'unidade')===['un','K','Litros'],'Cadastro preserva unidades escolhidas e unidade anterior sem conversão automática');
@@ -165,7 +158,7 @@ checkHttp(str_contains($draftBillingSaved['body'],'Faturamento registrado.')
     && str_contains($draftBillingSaved['body'],'Faturada em ')
     && $draftBillingActual['data_faturamento']===$draftBillingToday && $draftBillingActual['prazo_faturamento']===$draftBillingDeadline,
     'Marcar e confirmar grava o dia do faturamento e mantém o prazo original');
-$draftBilledStock=listRequest($baseUrl,'estoque',$cookieEmployee,['busca'=>'Produto 3']);
+$draftBilledStock=listRequest($baseUrl,'estoque/pedidos',$cookieEmployee,['busca'=>'Produto 3']);
 $draftStockUrl=$baseUrl.'/estoque/pedido/'.$draftContract;
 $draftStockDetails=request('GET',$draftStockUrl,$cookieEmployee);
 checkHttp($draftBilledStock['status']===200

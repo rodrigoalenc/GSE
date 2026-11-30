@@ -38,6 +38,11 @@
 .stock-action-form details summary { cursor: pointer; }
 .stock-action-form>.btn { justify-self: start; }
 .stock-form-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.stock-search { width: min(100%, 360px); }
+.stock-catalog-action { border-top: 1px solid var(--border-color); padding: 12px 0; }
+.stock-catalog-action summary { cursor: pointer; font-weight: 600; color: var(--primary-color); }
+.stock-catalog-action[open] summary { margin-bottom: 12px; }
+.stock-catalog-action:target summary { text-decoration: underline; }
 .stock-confirmation { padding: 18px; background: #edf5ff; border-left: 4px solid #2766a7; border-radius: 8px; }
 .stock-confirmation p { margin: 0; line-height: 1.7; }
 .stock-history-totals { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }

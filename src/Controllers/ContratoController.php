@@ -138,12 +138,16 @@ final class ContratoController extends Controller
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET')==='POST') {
             $_SESSION['contract_draft']=['titulo'=>$_POST['titulo'] ?? '', 'valor'=>$_POST['valor'] ?? '',
                 'fornecedor'=>$_POST['fornecedor'] ?? '', 'folhas'=>$_POST['folhas'] ?? []];
+            if (($_POST['carregar_catalogo'] ?? null) === '1') {
+                $_SESSION['contract_draft']['carregar_catalogo'] = true;
+                redirect('contrato/criar');
+            }
             $this->run('contrato/criar',function(): string {
                 $sheets=$_POST['folhas'] ?? null;
                 if ($sheets!==null && !is_array($sheets)) { throw new DomainException('Notas inválidas.'); }
                 $id=$sheets===null
-                    ? $this->model()->create($this->field('titulo'),$this->field('valor'),$this->field('fornecedor'),$this->actor(), $this->field('_request_token'))
-                    : $this->model()->createDetailed($this->field('titulo'),$this->field('valor'),$this->field('fornecedor'),$sheets,$this->actor(), $this->field('_request_token'));
+                    ? $this->model()->create($this->field('titulo'),$this->field('valor'),$this->field('fornecedor'),$this->actor(),$this->field('_request_token'),true)
+                    : $this->model()->createDetailed($this->field('titulo'),$this->field('valor'),$this->field('fornecedor'),$sheets,$this->actor(),$this->field('_request_token'),true);
                 unset($_SESSION['contract_draft']);
                 return 'contrato/detalhes/'.$id;
             });
@@ -153,7 +157,7 @@ final class ContratoController extends Controller
         $draft=is_array($draft)?$draft:[];
         $supplierId=filter_var($draft['fornecedor'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) ?: null;
         $model=$this->model();
-        $this->view('contratos/form',['title'=>'Cadastrar Novo Pedido','record'=>null,'suppliers'=>$model->suppliers(),'draft'=>$draft,'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$model->expiredCertificates($supplierId),'certificateGroups'=>$model->expiredCertificateGroups()]);
+        $this->view('contratos/form',['title'=>'Cadastrar Novo Pedido','record'=>null,'suppliers'=>$model->suppliers(),'draft'=>$draft,'catalogOptions'=>(new EstoqueCatalogo())->orderOptions(),'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$model->expiredCertificates($supplierId),'certificateGroups'=>$model->expiredCertificateGroups()]);
     }
 
     public function editar(string $id): void
@@ -171,7 +175,8 @@ final class ContratoController extends Controller
         if ($record['excluido_em']!==null) { render_http_error(404,'Pedido excluído','O pedido está disponível apenas para consulta.','contrato'); }
         $draft=$_SESSION['contract_edit_draft_'.$id] ?? [];
         unset($_SESSION['contract_edit_draft_'.$id]);
-        $this->view('contratos/form',['title'=>'✏️ Editar Dados Gerais #'.$record['id'],'record'=>$record,'suppliers'=>$this->model()->suppliers(),'draft'=>is_array($draft)?$draft:[],'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$this->model()->expiredCertificates($record['id_fornecedor']===null?null:(int)$record['id_fornecedor'])]);
+        $model = $this->model();
+        $this->view('contratos/form',['title'=>'✏️ Editar Dados Gerais #'.$record['id'],'record'=>$record,'suppliers'=>$model->suppliers(),'supplierLocked'=>$model->hasCatalogItems($contractId),'draft'=>is_array($draft)?$draft:[],'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$model->expiredCertificates($record['id_fornecedor']===null?null:(int)$record['id_fornecedor'])]);
     }
 
     public function detalhes(string $id): void
@@ -196,7 +201,11 @@ final class ContratoController extends Controller
             $draft['current']=$current ?? [];
             $draft['conflict']=$draft['unavailable'] || $draft['revision']===null || $draft['revision']!==(int)$current['revisao'];
         }
-        $this->view('contratos/detalhes',['title'=>'Detalhes do Pedido','headerMeta'=>'ID: #'.$id.' | Registrado em: '.$registeredText,'record'=>$record,'sheets'=>$sheets,'items'=>$items,'allocation'=>$model->allocationSummary($contractId),'key'=>bin2hex(random_bytes(16)),'isAdmin'=>Auth::isAdmin(),'draft'=>$draft,'formContext'=>ContractFormDraft::context($draft['context'] ?? null),'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$model->expiredCertificates($record['id_fornecedor']===null?null:(int)$record['id_fornecedor'])]);
+        $catalogProducts = [];
+        if ($record['id_fornecedor'] !== null && $record['excluido_em'] === null) {
+            $catalogProducts = (new EstoqueCatalogo())->orderProducts((int)$record['id_fornecedor']);
+        }
+        $this->view('contratos/detalhes',['title'=>'Detalhes do Pedido','headerMeta'=>'ID: #'.$id.' | Registrado em: '.$registeredText,'record'=>$record,'sheets'=>$sheets,'items'=>$items,'catalogProducts'=>$catalogProducts,'allocation'=>$model->allocationSummary($contractId),'key'=>bin2hex(random_bytes(16)),'isAdmin'=>Auth::isAdmin(),'draft'=>$draft,'formContext'=>ContractFormDraft::context($draft['context'] ?? null),'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$model->expiredCertificates($record['id_fornecedor']===null?null:(int)$record['id_fornecedor'])]);
     }
 
     public function folha(string $id): void
@@ -248,7 +257,7 @@ final class ContratoController extends Controller
     public function produto(string $id): void
     {
         $this->run('contrato/detalhes/'.$id,function() use ($id): void {
-            $data=['nome'=>$this->field('nome'),'marca'=>$this->field('marca'),'unidade'=>$this->field('unidade'),'quantidade'=>$this->field('quantidade'),'preco'=>$this->field('preco')];
+            $data=['catalogo'=>$this->field('catalogo'),'nome'=>$this->field('nome'),'marca'=>$this->field('marca'),'unidade'=>$this->field('unidade'),'quantidade'=>$this->field('quantidade'),'preco'=>$this->field('preco')];
             $item=$this->field('produto');
             if ($item==='') { $this->model()->addItem(Contrato::integer($id,1),$this->number('folha'),$data,$this->number('revisao'),$this->actor()); }
             else { $this->model()->updateItem(Contrato::integer($id,1),$this->number('produto'),$data,$this->number('revisao'),$this->actor()); }
@@ -319,6 +328,7 @@ final class ContratoController extends Controller
                     $key=bin2hex(random_bytes(16));
                 } elseif ($stage==='revisar') {
                     $input=$_POST['quantidades'] ?? null; $postedRevisions=$_POST['revisoes'] ?? null;
+                    $catalogRevisions = $_POST['catalogo_revisoes'] ?? [];
                     if (!is_array($input) || !is_array($postedRevisions) || count($input)!==count($items) || count($postedRevisions)!==count($items)) {
                         throw new DomainException('A lista de produtos mudou ou está incompleta. Reabra o recebimento da nota.');
                     }
@@ -326,11 +336,16 @@ final class ContratoController extends Controller
                         $itemId=(int)$item['id']; $raw=$input[$itemId] ?? null;
                         if (is_string($raw) && mb_check_encoding($raw,'UTF-8') && !str_contains($raw,"\0")) { $quantities[$itemId]=mb_substr($raw,0,32,'UTF-8'); }
                     }
-                    $lines=[]; $rows=[]; $hasReceipt=false;
+                    $lines=[]; $rows=[]; $hasReceipt=false; $catalogBalances=[];
                     foreach ($items as $item) {
                         $itemId=(int)$item['id']; $quantity=Contrato::integer($input[$itemId] ?? null,0);
                         if (Contrato::integer($postedRevisions[$itemId] ?? null,1)!==(int)$item['revisao']) {
                             throw new DomainException('A quantidade disponível ou o produto mudou. As quantidades digitadas foram mantidas; confira os dados atuais e revise novamente.');
+                        }
+                        $catalogId = $item['catalogo_id'];
+                        if ($catalogId !== null && (!is_array($catalogRevisions)
+                            || Contrato::integer($catalogRevisions[$itemId] ?? null,1) !== (int)$item['catalogo_revisao'])) {
+                            throw new DomainException('O saldo mudou. As quantidades digitadas foram mantidas. Confira e revise novamente.');
                         }
                         $ready=(int)$item['estoque_inicializado']===1 && (int)$item['abertura_sem_comprovacao']===0;
                         if ($quantity>0 && !$ready) {
@@ -347,13 +362,18 @@ final class ContratoController extends Controller
                             }
                             throw new DomainException('Confirme a quantidade inicial de '.$item['nome_produto'].' antes de registrar o recebimento.');
                         }
-                        $after=(int)$item['saldo']+$quantity;
+                        $before = (int)($catalogBalances[$catalogId] ?? $item['saldo']);
+                        $after=$before+$quantity;
                         if ($after>1000000000) { throw new DomainException('A quantidade disponível ultrapassaria o limite permitido.'); }
                         if ($quantity>0 && $item['estoque_maximo']!==null && $after>(int)$item['estoque_maximo']) {
                             throw new DomainException('O recebimento de '.$item['nome_produto'].' ultrapassaria o máximo configurado. Confira a quantidade ou os alertas de estoque.');
                         }
                         $lines[]=['id'=>$itemId,'revision'=>(int)$item['revisao'],'quantity'=>$quantity];
-                        if ($quantity>0) { $hasReceipt=true; $rows[]=['item'=>$item,'quantity'=>$quantity,'after'=>$after]; }
+                        if ($catalogId !== null) {
+                            $lines[array_key_last($lines)]['catalog_revision'] = (int)$item['catalogo_revisao'];
+                            $catalogBalances[$catalogId] = $after;
+                        }
+                        if ($quantity>0) { $hasReceipt=true; $rows[]=['item'=>$item,'quantity'=>$quantity,'before'=>$before,'after'=>$after]; }
                     }
                     if (!$hasReceipt) { throw new DomainException('Informe a quantidade recebida de pelo menos um produto.'); }
                     $preview=['contract'=>$contractId,'sheet'=>$sheetId,'lines'=>$lines,'rows'=>$rows,'created'=>time()];
@@ -409,6 +429,7 @@ final class ContratoController extends Controller
         $item=$this->routeId($id); $model=$this->model();
         try { $product=$model->itemForHistory($item); }
         catch (DomainException) { render_http_error(404,'Produto não encontrado','O produto solicitado não existe.','contrato'); }
+        if ($product['catalogo_id'] !== null) { redirect('estoque/produto/'.$product['catalogo_id'].'#historico'); }
         $this->view('contratos/historico',['title'=>'Histórico do produto #'.$id,'product'=>$product,'movements'=>$model->stockHistory($item)]);
     }
     public function imprimir(string $id): void

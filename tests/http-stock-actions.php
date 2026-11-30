@@ -29,19 +29,11 @@ function stockActionText(string $html): string
     return preg_replace('/\s+/u',' ',stockActionDocument($html)->textContent) ?? '';
 }
 
-$stockActionCreatePage=request('GET',$baseUrl.'/contrato/criar',$cookieAdmin);
-$stockActionCreated=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,[
-    '_csrf_token'=>csrf($stockActionCreatePage['body']),'_request_token'=>hiddenValue($stockActionCreatePage['body'],'_request_token',32),
-    'titulo'=>'Pedido HTTP controle simples de estoque','valor'=>'100,00','fornecedor'=>'',
-    'folhas'=>[['observacao'=>'Nota fictícia para testar estoque','produtos'=>[
-        ['nome'=>'Açúcar cristalizado HTTP','marca'=>'CHAM','unidade'=>'UN','quantidade'=>'2','preco'=>'3,00'],
-        ['nome'=>'Produto HTTP sem unidades','marca'=>'Teste','unidade'=>'UN','quantidade'=>'1','preco'=>'3,00'],
-    ]]],
-]);
-preg_match('#/contrato/detalhes/([0-9]+)#',$stockActionCreated['headers']['location'] ?? '',$stockActionMatch);
-checkHttp($stockActionCreated['status']===302 && isset($stockActionMatch[1]),'Pedido fictício para testar o fluxo central de estoque');
-$stockActionContract=(int)$stockActionMatch[1];
 $stockActionDb=new PDO('sqlite:'.$database,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$stockActionContract=seedLegacyHttpOrder($stockActionDb,'Pedido HTTP controle simples de estoque',[['Nota fictícia para testar estoque',[
+    ['Açúcar cristalizado HTTP','CHAM','UN',2,300],
+    ['Produto HTTP sem unidades','Teste','UN',1,300],
+]]]);
 $stockActionProducts=$stockActionDb->query('SELECT * FROM pedido_produtos WHERE id_pedido='.$stockActionContract.' ORDER BY id')->fetchAll();
 $stockActionProduct=(int)$stockActionProducts[0]['id']; $stockActionZeroProduct=(int)$stockActionProducts[1]['id'];
 $stockActionBalance=static fn(): int => (int)$stockActionDb->query('SELECT COALESCE(SUM(quantidade),0) FROM estoque_movimentos WHERE produto_id='.$stockActionProduct)->fetchColumn();
@@ -52,7 +44,7 @@ $stockActionReceiveUrl=$baseUrl.'/estoque/receber/'.$stockActionProduct.$stockAc
 $stockActionConsumeUrl=$baseUrl.'/estoque/consumir/'.$stockActionProduct.$stockActionSuffix;
 $stockActionAlertsUrl=$baseUrl.'/estoque/alertas/'.$stockActionProduct.$stockActionSuffix;
 $stockActionOrderUrl=$baseUrl.'/estoque/pedido/'.$stockActionContract;
-$stockActionOrders=listRequest($baseUrl,'estoque',$cookieEmployee,['busca'=>'CHAM','pagina'=>'1']);
+$stockActionOrders=listRequest($baseUrl,'estoque/pedidos',$cookieEmployee,['busca'=>'CHAM','pagina'=>'1']);
 $stockActionOrderLinks=(new DOMXPath(stockActionDocument($stockActionOrders['body'])))->query('//a[@href="'.$stockActionOrderUrl.'"]');
 checkHttp($stockActionOrders['status']===200 && $stockActionOrderLinks?->length===1
     && str_contains($stockActionOrderLinks->item(0)->textContent,'Pedido HTTP controle simples de estoque')

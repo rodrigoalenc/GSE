@@ -15,7 +15,7 @@ require_once __DIR__ . '/BackupSnapshot.php';
 
 final class DatabaseInitializer
 {
-    private const LATEST_VERSION = 25;
+    private const LATEST_VERSION = 26;
 
     public static function latestVersion(): int
     {
@@ -163,8 +163,47 @@ final class DatabaseInitializer
             23 => self::addColumnIfMissing($pdo, 'pedido_paginas', 'prazo_faturamento', 'TEXT NULL'),
             24 => self::addColumnIfMissing($pdo, 'usuarios', 'staff_grants', 'TEXT NULL'),
             25 => self::migrateAgenda($pdo),
+            26 => self::migrateStockCatalog($pdo),
             default => throw new RuntimeException('Versao de migracao desconhecida.'),
         };
+    }
+
+    private static function migrateStockCatalog(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS estoque_catalogo (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fornecedor_id INTEGER NOT NULL REFERENCES lista_fornecedores(id) ON DELETE RESTRICT,
+            nome TEXT NOT NULL,
+            marca TEXT NOT NULL DEFAULT '',
+            unidade TEXT NOT NULL CHECK (unidade IN ('UN','K','Litros')),
+            nome_normalizado TEXT NOT NULL,
+            marca_normalizada TEXT NOT NULL,
+            saldo INTEGER NOT NULL DEFAULT 0 CHECK (saldo BETWEEN 0 AND 1000000000),
+            estoque_minimo INTEGER,
+            estoque_maximo INTEGER,
+            revisao INTEGER NOT NULL DEFAULT 1,
+            UNIQUE (fornecedor_id,nome_normalizado,marca_normalizada,unidade)
+        )");
+        self::addColumnIfMissing($pdo, 'pedidos', 'usa_catalogo', 'INTEGER NOT NULL DEFAULT 0 CHECK (usa_catalogo IN (0,1))');
+        self::addColumnIfMissing($pdo, 'pedido_produtos', 'catalogo_id', 'INTEGER REFERENCES estoque_catalogo(id) ON DELETE RESTRICT');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_pedido_produtos_catalogo ON pedido_produtos(catalogo_id) WHERE catalogo_id IS NOT NULL');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS estoque_catalogo_movimentos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            catalogo_id INTEGER NOT NULL REFERENCES estoque_catalogo(id) ON DELETE RESTRICT,
+            nota_id INTEGER REFERENCES pedido_paginas(id) ON DELETE RESTRICT,
+            pedido_produto_id INTEGER REFERENCES pedido_produtos(id) ON DELETE RESTRICT,
+            usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
+            movimento_original_id INTEGER UNIQUE REFERENCES estoque_catalogo_movimentos(id) ON DELETE RESTRICT,
+            tipo TEXT NOT NULL CHECK (tipo IN ('entrada','saida','estorno')),
+            quantidade INTEGER NOT NULL CHECK (quantidade <> 0),
+            motivo TEXT NOT NULL,
+            criado_em TEXT NOT NULL,
+            CHECK ((tipo = 'estorno') = (movimento_original_id IS NOT NULL)),
+            CHECK (tipo = 'estorno' OR (tipo = 'entrada' AND quantidade > 0) OR (tipo = 'saida' AND quantidade < 0)),
+            CHECK ((nota_id IS NULL) = (pedido_produto_id IS NULL))
+        )");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_estoque_catalogo_historico ON estoque_catalogo_movimentos(catalogo_id,id)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_estoque_catalogo_movimento_item ON estoque_catalogo_movimentos(pedido_produto_id) WHERE pedido_produto_id IS NOT NULL');
     }
 
     private static function migrateAgenda(PDO $pdo): void

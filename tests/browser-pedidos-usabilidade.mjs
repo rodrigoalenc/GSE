@@ -53,8 +53,10 @@ try {
         const alert = document.querySelector('[data-contract-certificate-alert]');
         return [alert.hidden, document.querySelector('[data-contract-create-submit]').disabled];
     })()`);
+    const productOptions = () => page.evaluate(`[...document.querySelector('[data-catalog-product]').options].map(option => option.value)`);
     check(await certificateAlert(), [true,false], 'Sem pendência, o aviso fica oculto e a criação é permitida');
     await selectSupplier('2');
+    check(await productOptions(), ['', '21'], 'O seletor contém somente produtos do fornecedor selecionado');
     check(await certificateAlert(), [false,true], 'Certidão vencida exibe o aviso e bloqueia o envio');
     check(await page.evaluate(`(() => {
         const alert = document.querySelector('[data-contract-certificate-alert]');
@@ -69,13 +71,14 @@ try {
         await writeFile(join(process.env.GSE_BROWSER_EVIDENCE_DIR,'pedido-certidao-vencida.png'),Buffer.from(screenshot.data,'base64'));
     }
     await selectSupplier('1');
+    check(await productOptions(), ['', '11', '12', '13'], 'Trocar de fornecedor substitui as opções disponíveis');
     check(await certificateAlert(), [true,false], 'Trocar para fornecedor regular libera o formulário');
     await fill('titulo','Pedido fictício <script>'); await fill('valor','2.500,02');
     await page.click('[data-pedido-next]');
     check(await state(),[false,true,false],'O formato agrupado permite avançar');
     await page.click('[data-pedido-next]');
-    check(await page.evaluate('document.activeElement.name'),'folhas[0][produtos][0][nome]','Produto vazio recebe foco na etapa de produtos');
-    await fill('folhas[0][produtos][0][nome]','Papel <b>fictício</b>');
+    check(await page.evaluate('document.activeElement.name'),'folhas[0][produtos][0][catalogo]','Produto vazio recebe foco na etapa de produtos');
+    await fill('folhas[0][produtos][0][catalogo]','11');
     await fill('folhas[0][produtos][0][quantidade]','2'); await fill('folhas[0][produtos][0][preco]','1.250,02');
     await page.click('[data-pedido-next]');
     check(await state(),[false,true,false],'Soma acima do orçamento bloqueia conferência');
@@ -84,7 +87,7 @@ try {
     await page.click('[data-pedido-next]');
     check(await state(),[false,false,true],'Valores válidos mostram a conferência');
     check(await page.evaluate(`document.querySelector('[data-pedido-review]').textContent.includes('R$ 2.500,02')`),true,'Resumo usa a soma exata em centavos');
-    check(await page.evaluate(`document.querySelector('[data-pedido-review]').textContent.includes('Papel <b>fictício</b>')`),true,'Resumo preserva o texto digitado');
+    check(await page.evaluate(`document.querySelector('[data-pedido-review]').textContent.includes('Papel <b>fictício</b>')`),true,'Resumo preserva o nome do produto cadastrado');
     check(await page.evaluate(`document.querySelector('[data-pedido-review] b')===null`),true,'Texto do resumo não é interpretado como HTML');
     check(await page.evaluate(`document.querySelector('[data-pedido-progress-item][aria-current="step"]').textContent.startsWith('3.')`),true,'A etapa atual é anunciada');
     await page.click('[data-pedido-back]'); await page.click('[data-pedido-back]');
@@ -116,11 +119,11 @@ try {
     await fill('valor','2.500,02'); await fill('folhas[0][produtos][0][preco]','1.250,01'); await fill('folhas[0][produtos][0][quantidade]','2');
     await page.click('[data-pedido-next]');
     const restoredFields = {
-        'folhas[0][produtos][1][nome]':'Produto recuperado',
+        'folhas[0][produtos][1][catalogo]':'12',
         'folhas[0][produtos][1][quantidade]':'1',
         'folhas[0][produtos][1][preco]':'0,00',
         'folhas[1][observacao]':'Nota recuperada',
-        'folhas[1][produtos][0][nome]':'Outra nota recuperada',
+        'folhas[1][produtos][0][catalogo]':'13',
         'folhas[1][produtos][0][quantidade]':'1',
         'folhas[1][produtos][0][preco]':'0,00',
     };
@@ -131,17 +134,18 @@ try {
     for (const [name,value] of Object.entries(restoredFields)) await fill(name,value);
     await restoreProducts();
     check(await page.evaluate(`document.querySelectorAll('[data-contract-product]').length`),3,'Recuperar novamente não duplica os campos');
-    check(await page.evaluate(`document.getElementsByName('folhas[0][produtos][0][nome]')[0].value`),'Papel <b>fictício</b>','A expansão preserva produtos existentes');
+    check(await page.evaluate(`document.getElementsByName('folhas[0][produtos][0][catalogo]')[0].value`),'11','A expansão preserva produtos existentes');
     await page.click('[data-pedido-back]'); await page.click('[data-pedido-next]');
     const noJs = await browser.newPage();
     await noJs.command('Emulation.setScriptExecutionDisabled',{value:true}); await noJs.navigate(base);
     check(await noJs.evaluate(`[...document.querySelectorAll('[data-pedido-step]')].map(step=>step.getClientRects().length>0)`),[true,true,true],'Sem JS todas as etapas permanecem visíveis');
     check(await noJs.evaluate(`document.querySelector('[data-contract-create-submit]').getClientRects().length>0`),true,'Sem JS o envio continua disponível');
-    await noJs.evaluate(`Object.entries({'titulo':'Pedido sem JavaScript','valor':'2.500,02','folhas[0][produtos][0][nome]':'Papel fictício','folhas[0][produtos][0][quantidade]':'2','folhas[0][produtos][0][preco]':'1.250,01'}).forEach(([name,value])=>document.getElementsByName(name)[0].value=value)`);
+    await noJs.evaluate(`Object.entries({'titulo':'Pedido sem JavaScript','valor':'2.500,02','folhas[0][produtos][0][catalogo]':'11','folhas[0][produtos][0][quantidade]':'2','folhas[0][produtos][0][preco]':'1.250,01'}).forEach(([name,value])=>document.getElementsByName(name)[0].value=value)`);
     await noJs.click('[data-contract-create-submit]'); await noJs.until(`!!document.querySelector('[data-test-submitted]')`);
     check(submissions[0].valor,'2.500,02','Sem JS o navegador aceita e envia o orçamento agrupado');
     check(submissions[0]['folhas[0][produtos][0][preco]'],'1.250,01','Sem JS o navegador envia o preço agrupado');
     check(submissions[0]['folhas[0][produtos][0][quantidade]'],'2','Sem JS o formulário envia os produtos');
+    check(submissions[0]['folhas[0][produtos][0][catalogo]'],'11','Sem JS o formulário envia o produto do fornecedor carregado');
     await page.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     check(await page.evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'O formulário cabe na largura de celular');
     if (process.env.GSE_BROWSER_EVIDENCE_DIR) {
@@ -153,8 +157,8 @@ try {
     check(submissions[1].titulo,'Pedido pelo teclado','Após conferir, o assistente envia o título');
     check(submissions[1].valor,'2.500,02','Após conferir, o assistente envia o orçamento sem perder centavos');
     check(submissions[1]['folhas[0][produtos][0][preco]'],'1.250,01','Após conferir, o assistente mantém o preço original');
-    check(submissions[1]['folhas[0][produtos][1][nome]'],'Produto recuperado','O envio mantém o produto extra recuperado');
-    check(submissions[1]['folhas[1][produtos][0][nome]'],'Outra nota recuperada','O envio mantém a nota extra recuperada');
+    check(submissions[1]['folhas[0][produtos][1][catalogo]'],'12','O envio mantém o produto extra recuperado');
+    check(submissions[1]['folhas[1][produtos][0][catalogo]'],'13','O envio mantém a nota extra recuperada');
     check(!!submissions[1]._csrf_token && !!submissions[1]._request_token,true,'O assistente preserva as proteções de envio');
     check(browser.errors,[],'Nenhuma exceção JavaScript');
     console.log(`Pedidos usabilidade: ${checks} verificações passaram em Chrome real.`);

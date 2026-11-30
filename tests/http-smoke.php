@@ -303,6 +303,7 @@ function waitForServer(string $url, string $cookie, array $headers = []): void
 }
 
 require_once __DIR__ . '/Support/Keyring.php';
+require_once __DIR__ . '/Support/OrderFixtures.php';
 require_once dirname(__DIR__) . '/src/Core/DataProtection.php';
 require_once dirname(__DIR__) . '/src/Core/ProtectedBackup.php';
 $httpKeyPath = test_keyring($tempRoot);
@@ -420,11 +421,17 @@ try {
         $guest = request('GET', $baseUrl . '/' . $moduleFivePath, $cookieGuest);
         checkHttp($guest['status'] === 302 && str_contains($guest['headers']['location'] ?? '', '/login'), 'Visitante bloqueado em ' . $moduleFivePath);
     }
+    $orderFixtureDb = new PDO('sqlite:' . $database, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $orderFixtureDb->exec("INSERT INTO lista_fornecedores(nome) VALUES('Papelaria HTTP de teste')");
+    $httpOrderSupplier = (int)$orderFixtureDb->lastInsertId();
+    $paperCatalog = seedHttpCatalogProduct($orderFixtureDb,$httpOrderSupplier,'Papel','UN','Marca A');
+    $pencilCatalog = seedHttpCatalogProduct($orderFixtureDb,$httpOrderSupplier,'Lápis','UN');
+    $orderFixtureDb = null;
     $contractForm = request('GET', $baseUrl . '/contrato/criar', $cookieAdmin);
     checkHttp($contractForm['status'] === 200, 'Formulário de contrato autenticado');
     $contractCreated = request('POST', $baseUrl . '/contrato/criar', $cookieAdmin, [
         '_csrf_token' => csrf($contractForm['body']),
-        '_request_token' => hiddenValue($contractForm['body'], '_request_token', 32), 'titulo' => 'Contrato HTTP', 'valor' => '100,00', 'fornecedor' => '',
+        '_request_token' => hiddenValue($contractForm['body'], '_request_token', 32), 'titulo' => 'Contrato HTTP', 'valor' => '100,00', 'fornecedor' => (string)$httpOrderSupplier,
     ]);
     preg_match('#/contrato/detalhes/([0-9]+)#', $contractCreated['headers']['location'] ?? '', $contractMatch);
     checkHttp($contractCreated['status'] === 302 && isset($contractMatch[1]), 'Cadastro HTTP de contrato');
@@ -438,10 +445,10 @@ try {
     $completeForm = request('GET', $baseUrl . '/contrato/criar', $cookieAdmin);
     $complete = request('POST', $baseUrl . '/contrato/criar', $cookieAdmin, [
         '_csrf_token' => csrf($completeForm['body']),
-        '_request_token' => hiddenValue($completeForm['body'], '_request_token', 32), 'titulo' => 'Contrato completo HTTP', 'valor' => '40,00', 'fornecedor' => '',
+        '_request_token' => hiddenValue($completeForm['body'], '_request_token', 32), 'titulo' => 'Contrato completo HTTP', 'valor' => '40,00', 'fornecedor' => (string)$httpOrderSupplier,
         'folhas' => [
-            ['observacao' => 'Primeira', 'produtos' => [['nome' => 'Papel', 'marca' => 'Marca A', 'unidade' => 'resma', 'quantidade' => '2', 'preco' => '5,00']]],
-            ['observacao' => 'Segunda', 'produtos' => [['nome' => 'Lápis', 'marca' => '', 'unidade' => 'caixa', 'quantidade' => '1', 'preco' => '8,00']]],
+            ['observacao' => 'Primeira', 'produtos' => [['catalogo'=>(string)$paperCatalog, 'quantidade' => '2', 'preco' => '5,00']]],
+            ['observacao' => 'Segunda', 'produtos' => [['catalogo'=>(string)$pencilCatalog, 'quantidade' => '1', 'preco' => '8,00']]],
         ],
     ]);
     preg_match('#/contrato/detalhes/([0-9]+)#', $complete['headers']['location'] ?? '', $completeMatch);
@@ -1048,6 +1055,7 @@ try {
     require __DIR__ . '/http-contract-drafts.php';
     require __DIR__ . '/http-stock-actions.php';
     require __DIR__ . '/http-stock-receipts.php';
+    require __DIR__ . '/http-stock-catalog.php';
     require __DIR__ . '/http-contract-additives.php';
     require __DIR__ . '/http-certidoes.php';
     require __DIR__ . '/http-passivo-batch.php';

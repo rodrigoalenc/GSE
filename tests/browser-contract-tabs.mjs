@@ -166,18 +166,20 @@ async function run() {
         <table><tbody><tr id="item-actions-${id}" class="contract-item-expanded" hidden><td><details id="move-item-${id}"><summary>Movimento</summary><input name="quantidade"></details></td></tr></tbody></table>
         <button data-contract-item-toggle="item-actions-${id}" aria-expanded="false">Editar</button></section>`).join('')}
         <form id="contract-create"><label>Orçamento<input id="valor" name="valor" value="1000,00"></label>
-        <div data-contract-builder><div data-contract-sheets><div data-contract-sheet>
+        <label>Fornecedor<select id="fornecedor" name="fornecedor"><option value="1">Fornecedor fictício</option></select></label>
+        <div data-contract-builder>
+        <div data-order-catalog-empty hidden><a href="/estoque/cadastrar" data-order-catalog-create>Cadastrar produto</a><button type="button" data-order-catalog-refresh>Carregar</button></div>
+        <template data-order-catalog><select><optgroup label="1" data-fornecedor="1"><option value="11">Produto inicial</option><option value="12">Produto em K</option><option value="13">Segunda nota</option><option value="14">Terceira nota</option></optgroup></select></template>
+        <div data-contract-sheets><div data-contract-sheet>
         <h4>Nota <span data-sheet-number>1</span></h4><label>Observações<textarea name="folhas[0][observacao]"></textarea></label>
         <button type="button" data-remove-sheet>Remover nota</button><div data-contract-products><div data-contract-product>
-        <label>Produto<input name="folhas[0][produtos][0][nome]" required></label>
-        <label>Marca<input name="folhas[0][produtos][0][marca]"></label>
-        <label>Unidade<select name="folhas[0][produtos][0][unidade]" data-contract-unit required><option value="UN" selected>UN</option><option value="K">K</option><option value="Litros">Litros</option></select></label>
+        <label>Produto<select name="folhas[0][produtos][0][catalogo]" data-catalog-product required><option value="">Selecione o produto</option></select></label>
         <label>Quantidade<input name="folhas[0][produtos][0][quantidade]" type="number" min="1" required></label>
         <label>Preço<input name="folhas[0][produtos][0][preco]" required></label>
         <button type="button" data-remove-product>Remover produto</button></div></div>
         <button type="button" data-add-product>Adicionar produto</button></div></div>
         <button type="button" data-add-sheet>Adicionar nota</button><strong data-items-total></strong><strong data-budget-left></strong></div>
-        <button type="submit" data-submit-contract>Salvar pedido</button></form></html>`;
+        <button type="submit" data-submit-contract>Salvar pedido</button><button type="submit" data-order-catalog-submit hidden></button></form></html>`;
     const server = createServer((request, response) => { response.setHeader('Content-Type', request.url.endsWith('.js') ? 'text/javascript; charset=utf-8':'text/html; charset=utf-8'); response.end(request.url === '/app.js' ? appScript : request.url === '/pedidos-usabilidade.js' ? moneyScript : html); });
     await new Promise(done=>server.listen(0,'127.0.0.1',done));
     const base = `http://127.0.0.1:${server.address().port}/`;
@@ -190,6 +192,7 @@ async function run() {
         const state=()=>page.evaluate(`[...document.querySelectorAll('[role="tabpanel"]')].map(p=>({hidden:p.hidden,visible:p.getBoundingClientRect().height>0}))`);
         const selected=id=>[{hidden:id!==1,visible:id===1},{hidden:id!==2,visible:id===2},{hidden:id!==3,visible:id===3}];
         await page.navigate(base);
+        await page.until(`document.readyState === 'complete' && document.querySelectorAll('[role="tabpanel"]').length === 3`);
         check(await state(), selected(1), 'Initial note');
         await page.evaluate(`document.querySelector('[data-contract-tabs]').addEventListener('click', () => {
             window.scrollBeforeNoteClick = window.scrollY;
@@ -287,77 +290,78 @@ async function run() {
             await page.command('Input.dispatchKeyEvent',{type:'keyDown',...event});
             await page.command('Input.dispatchKeyEvent',{type:'keyUp',...event});
         };
-        const chooseUnit = async (selector, unit) => {
+        const catalogIds = ['', '11', '12', '13', '14'];
+        const chooseProduct = async (selector, id) => {
             await page.click(`${selector} select`);
             await key('Home',36);
-            for (let index=0; index<(unit==='Litros' ? 2 : 1); index++) await key('ArrowDown',40);
+            for (let index=0; index<catalogIds.indexOf(id); index++) await key('ArrowDown',40);
             await key('Enter',13);
-            await page.until(`document.querySelector(${JSON.stringify(selector+' select')}).value===${JSON.stringify(unit)}`);
+            await page.until(`document.querySelector(${JSON.stringify(selector+' select')}).value===${JSON.stringify(id)}`);
         };
-        const fillProduct = async (selector, name) => {
-            for (const [field,value] of [['nome',name],['quantidade','1'],['preco','2,00']]) {
+        const fillProduct = async (selector) => {
+            for (const [field,value] of [['quantidade','1'],['preco','2,00']]) {
                 await page.click(`${selector} input[name$="[${field}]"]`);
                 await page.command('Input.insertText',{text:value});
             }
         };
         await page.evaluate(`(() => { window.contractSubmissions=[]; document.getElementById('contract-create').addEventListener('submit',event=>{event.preventDefault(); window.contractSubmissions.push([...new FormData(event.currentTarget)]);}); })()`);
-        check(await page.evaluate(`[...document.querySelector('${builder} select').options].map(option=>option.value)`),['UN','K','Litros'],'New products offer the requested unit choices');
-        await fillProduct(product(0,0),'Produto inicial');
+        check(await page.evaluate(`[...document.querySelector('${builder} [data-catalog-product]').options].map(option=>option.value)`),catalogIds,'The product selector offers the supplier catalog');
+        await fillProduct(product(0,0));
         await page.evaluate(`(() => { const price=document.querySelector('${product(0,0)} input[name$="[preco]"]'); price.value='1.25,00'; price.dispatchEvent(new Event('input',{bubbles:true})); })()`);
         check(await page.evaluate(`document.querySelector('[data-items-total]').textContent`),'Confira o preço deste produto','Invalid price suspends the financial total');
         check(await page.evaluate(`document.querySelector('${product(0,0)} input[name$="[preco]"]').validity.valid`),false,'Invalid price prevents submission');
         await page.evaluate(`(() => { const price=document.querySelector('${product(0,0)} input[name$="[preco]"]'); price.value='2,00'; price.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-        await chooseUnit(product(0,0),'Litros');
-        check(await page.evaluate(`document.querySelector('${product(0,0)} select').value`),'Litros','Keyboard selects Litros');
+        await chooseProduct(product(0,0),'11');
+        check(await page.evaluate(`document.querySelector('${product(0,0)} select').value`),'11','Keyboard selects the product');
         await page.evaluate(`window.builderChanges=0;document.getElementById('contract-create').addEventListener('gse:form-change',()=>window.builderChanges++)`);
         await page.click(`${sheet(0)} [data-add-product]`);
         check(await page.evaluate('window.builderChanges > 0'),true,'Adding products notifies draft and leave protection');
-        check(await page.evaluate(`document.querySelector('${product(0,1)} select').value`),'UN','A new product starts with UN after cloning a Litros product');
-        await fillProduct(product(0,1),'Produto em K');
-        await chooseUnit(product(0,1),'K');
+        check(await page.evaluate(`document.querySelector('${product(0,1)} select').value`),'','A cloned line starts with no selected product');
+        await fillProduct(product(0,1));
+        await chooseProduct(product(0,1),'12');
         await page.click(`${builder} [data-add-sheet]`);
-        check(await page.evaluate(`document.querySelector('${product(1,0)} select').value`),'UN','A new note starts with UN after cloning a filled note');
-        await fillProduct(product(1,0),'Segunda nota');
-        await chooseUnit(product(1,0),'Litros');
+        check(await page.evaluate(`document.querySelector('${product(1,0)} select').value`),'','A cloned note starts with no selected product');
+        await fillProduct(product(1,0));
+        await chooseProduct(product(1,0),'13');
         await page.click(`${builder} [data-add-sheet]`);
-        check(await page.evaluate(`document.querySelector('${product(2,0)} select').value`),'UN','Another new note starts with UN');
-        await fillProduct(product(2,0),'Terceira nota');
-        await chooseUnit(product(2,0),'K');
+        check(await page.evaluate(`document.querySelector('${product(2,0)} select').value`),'','Another new note starts with no selected product');
+        await fillProduct(product(2,0));
+        await chooseProduct(product(2,0),'14');
         let submissions=0;
         const submittedProducts = async () => {
             await page.click(`${builder} [data-submit-contract]`);
             await page.until(`window.contractSubmissions.length===${++submissions}`);
             check(await page.evaluate(`(() => { const entries=window.contractSubmissions.at(-1); return new Set(entries.map(([name])=>name)).size===entries.length; })()`),true,'Submitted fields have unique names');
-            return page.evaluate(`window.contractSubmissions.at(-1).filter(([name])=>/\\[(nome|unidade)\\]$/.test(name))`);
+            return page.evaluate(`window.contractSubmissions.at(-1).filter(([name]) => name.endsWith('[catalogo]'))`);
         };
         check(await submittedProducts(),[
-            ['folhas[0][produtos][0][nome]','Produto inicial'],['folhas[0][produtos][0][unidade]','Litros'],
-            ['folhas[0][produtos][1][nome]','Produto em K'],['folhas[0][produtos][1][unidade]','K'],
-            ['folhas[1][produtos][0][nome]','Segunda nota'],['folhas[1][produtos][0][unidade]','Litros'],
-            ['folhas[2][produtos][0][nome]','Terceira nota'],['folhas[2][produtos][0][unidade]','K'],
-        ],'Submission assigns each chosen unit to its product and note');
+            ['folhas[0][produtos][0][catalogo]','11'],
+            ['folhas[0][produtos][1][catalogo]','12'],
+            ['folhas[1][produtos][0][catalogo]','13'],
+            ['folhas[2][produtos][0][catalogo]','14'],
+        ],'Submission assigns each chosen product to its note');
         await page.click(`${product(0,0)} [data-remove-product]`);
         check(await page.evaluate(`document.activeElement.matches('[data-add-product]') || document.activeElement.matches('[data-remove-product]')`),true,'Removal puts focus on a nearby surviving control');
         await page.click('[data-undo-removal]');
-        check(await page.evaluate(`document.querySelector('${product(0,0)} input').value`),'Produto inicial','Undo restores all filled product fields');
-        check(await page.evaluate(`document.activeElement===document.querySelector('${product(0,0)} input')`),true,'Undo returns focus to the restored product');
+        check(await page.evaluate(`document.querySelector('${product(0,0)} select').value`),'11','Undo restores the selected product');
+        check(await page.evaluate(`document.activeElement===document.querySelector('${product(0,0)} select')`),true,'Undo returns focus to the restored product');
         await page.click(`${product(0,0)} [data-remove-product]`);
         check(await submittedProducts(),[
-            ['folhas[0][produtos][0][nome]','Produto em K'],['folhas[0][produtos][0][unidade]','K'],
-            ['folhas[1][produtos][0][nome]','Segunda nota'],['folhas[1][produtos][0][unidade]','Litros'],
-            ['folhas[2][produtos][0][nome]','Terceira nota'],['folhas[2][produtos][0][unidade]','K'],
+            ['folhas[0][produtos][0][catalogo]','12'],
+            ['folhas[1][produtos][0][catalogo]','13'],
+            ['folhas[2][produtos][0][catalogo]','14'],
         ],'Removing the first product preserves the surviving selection and submitted index');
         await page.click(`${sheet(0)} [data-remove-sheet]`);
         await page.click('.contract-removal-notice p:last-child [data-undo-removal]');
         check(await page.evaluate(`document.querySelectorAll('[data-contract-sheet]').length`),3,'Undo restores the filled note');
-        check(await page.evaluate(`document.querySelector('${product(0,0)} input').value`),'Produto em K','Undo note keeps its surviving products');
+        check(await page.evaluate(`document.querySelector('${product(0,0)} select').value`),'12','Undo note keeps its surviving products');
         await page.click(`${sheet(0)} [data-remove-sheet]`);
         check(await submittedProducts(),[
-            ['folhas[0][produtos][0][nome]','Segunda nota'],['folhas[0][produtos][0][unidade]','Litros'],
-            ['folhas[1][produtos][0][nome]','Terceira nota'],['folhas[1][produtos][0][unidade]','K'],
+            ['folhas[0][produtos][0][catalogo]','13'],
+            ['folhas[1][produtos][0][catalogo]','14'],
         ],'Removing the first note preserves the surviving selections and submitted indexes');
         check(browser.errors,[],'No browser JavaScript exceptions');
-        console.log(`Browser contract navigation and builder: ${checks} checks passed (real Chrome clicks, history, keyboard, visibility, print lifecycle and submitted unit choices).`);
+        console.log(`Browser contract navigation and builder: ${checks} checks passed (real Chrome clicks, history, keyboard, visibility, print lifecycle and catalog selections).`);
     } finally { await browser?.cleanup(); await new Promise(done=>server.close(done)); }
 }
 

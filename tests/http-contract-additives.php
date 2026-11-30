@@ -25,7 +25,7 @@ function contractAdditiveCopyFields(string $html,int $sheet): array
 $additiveForm=request('GET',$baseUrl.'/contrato/criar',$cookieEmployee);
 $additiveCreated=request('POST',$baseUrl.'/contrato/criar',$cookieEmployee,[
     '_csrf_token'=>csrf($additiveForm['body']),'_request_token'=>hiddenValue($additiveForm['body'],'_request_token',32),
-    'titulo'=>'Pedido HTTP aditivos','valor'=>'100,00','fornecedor'=>'',
+    'titulo'=>'Pedido HTTP aditivos','valor'=>'100,00','fornecedor'=>(string)$httpOrderSupplier,
 ]);
 preg_match('#/contrato/detalhes/([0-9]+)#',$additiveCreated['headers']['location'] ?? '',$additiveMatch);
 checkHttp($additiveCreated['status']===302 && isset($additiveMatch[1]),'Funcionário cria pedido fictício para o fluxo de aditivos');
@@ -43,7 +43,7 @@ $additiveState=static function() use ($additiveDb,$additiveContract): array {
 };
 $additivePage=request('GET',$additiveUrl,$cookieEmployee);
 $additiveOriginalItem=array_replace(contractDraftFields($additivePage['body'],'add-product-'.$additiveOriginalSheet),[
-    'nome'=>'Produto comum no teto','marca'=>'','unidade'=>'UN','quantidade'=>'1','preco'=>'100,00',
+    'catalogo'=>(string)$paperCatalog,'quantidade'=>'1','preco'=>'100,00',
 ]);
 $additiveOriginalSaved=request('POST',$baseUrl.'/contrato/produto/'.$additiveContract,$cookieEmployee,$additiveOriginalItem);
 checkHttp($additiveOriginalSaved['status']===302
@@ -51,12 +51,12 @@ checkHttp($additiveOriginalSaved['status']===302
     'Nota comum utiliza exatamente o teto original de R$ 100,00');
 $additivePage=request('GET',$additiveUrl,$cookieEmployee);
 $additiveCommonOverflow=array_replace(contractDraftFields($additivePage['body'],'add-product-'.$additiveOriginalSheet),[
-    'nome'=>'Excesso comum preservado','marca'=>'','unidade'=>'UN','quantidade'=>'1','preco'=>'0,01',
+    'catalogo'=>(string)$pencilCatalog,'quantidade'=>'1','preco'=>'0,01',
 ]);
 $additiveBefore=$additiveState();
 $additiveCommonRecovery=contractDraftRecovery(request('POST',$baseUrl.'/contrato/produto/'.$additiveContract,$cookieEmployee,$additiveCommonOverflow),$cookieEmployee);
 $additiveCommonFields=contractDraftFields($additiveCommonRecovery['body'],'add-product-'.$additiveOriginalSheet);
-checkHttp($additiveState()===$additiveBefore && $additiveCommonFields['nome']==='Excesso comum preservado'
+checkHttp($additiveState()===$additiveBefore && $additiveCommonFields['catalogo']===(string)$pencilCatalog
     && $additiveCommonFields['preco']==='0,01' && str_contains($additiveCommonRecovery['body'],'teto original'),
     'Excesso de um centavo na nota comum é recusado sem alterações e mantém os campos para revisão');
 
@@ -75,7 +75,7 @@ checkHttp($additiveXPath->query('//a[@href="#folha-'.$additiveSheet.'" and conta
     && str_contains(contractDraftElement($additivePage['body'],'folha-'.$additiveSheet)->textContent,'Aditivo'),
     'Aba e nota de aditivo recebem destaque próprio e identificação textual');
 $additiveItemFields=array_replace(contractDraftFields($additivePage['body'],'add-product-'.$additiveSheet),[
-    'nome'=>'Produto do aditivo','marca'=>'','unidade'=>'UN','quantidade'=>'1','preco'=>'25,00',
+    'catalogo'=>(string)$pencilCatalog,'quantidade'=>'1','preco'=>'25,00',
 ]);
 $additiveItemSaved=request('POST',$baseUrl.'/contrato/produto/'.$additiveContract,$cookieEmployee,$additiveItemFields);
 $additiveItem=(int)$additiveDb->query('SELECT i.id FROM pedido_produtos i JOIN pedido_paginas pg ON pg.id_pedido=i.id_pedido AND pg.numero_pagina=i.numero_pagina WHERE pg.id='.$additiveSheet)->fetchColumn();

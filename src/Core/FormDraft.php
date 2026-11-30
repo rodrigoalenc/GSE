@@ -100,7 +100,7 @@ final class FormDraft
             default => [],
         };
         if (isset($fields[$name])) { return $fields[$name]; }
-        if ($group === 'contrato' && preg_match('/^folhas\[([0-9]{1,2})\](?:\[observacao\]|\[produtos\]\[([0-9]{1,3})\]\[(nome|marca|unidade|quantidade|preco)\])$/D', $name, $matches) === 1) {
+        if ($group === 'contrato' && preg_match('/^folhas\[([0-9]{1,2})\](?:\[observacao\]|\[produtos\]\[([0-9]{1,3})\]\[(catalogo|nome|marca|unidade|quantidade|preco)\])$/D', $name, $matches) === 1) {
             return match ($matches[3] ?? 'observacao') { 'nome' => 150, 'marca' => 100, 'observacao' => 2000, default => 30 };
         }
         return null;

@@ -106,8 +106,8 @@
                     const quantity = Number(field('quantidade'));
                     const price = cents(field('preco'));
                     const subtotal = quantity * price; total += subtotal;
-                    const brand = field('marca');
-                    addText(list, 'li', `${field('nome')}${brand ? ` · ${brand}` : ''}: ${quantity} ${field('unidade')} × ${money(price)} = ${money(subtotal)}`);
+                    const { name, brand, unit } = product.querySelector('[data-catalog-product]').selectedOptions[0].dataset;
+                    addText(list, 'li', `${name}${brand ? ` · ${brand}` : ''}: ${quantity} ${unit} × ${money(price)} = ${money(subtotal)}`);
                 });
             });
             addText(review, 'p', `Soma dos produtos: ${money(total)}`, 'pedido-review-total');
@@ -123,6 +123,7 @@
         form.addEventListener('input', validateMoney);
         form.addEventListener('change', validateMoney);
         form.addEventListener('submit', (event) => {
+            if (event.submitter?.name === 'carregar_catalogo') return;
             if (active !== 2) {
                 event.preventDefault(); next.click(); return;
             }
@@ -142,7 +143,7 @@
             const desired = new Map();
             for (const name of Object.keys(fields)) {
                 const note = name.match(/^folhas\[(0|[1-9][0-9]*)\]\[observacao\]$/);
-                const product = name.match(/^folhas\[(0|[1-9][0-9]*)\]\[produtos\]\[(0|[1-9][0-9]*)\]\[(?:nome|marca|unidade|quantidade|preco)\]$/);
+                const product = name.match(/^folhas\[(0|[1-9][0-9]*)\]\[produtos\]\[(0|[1-9][0-9]*)\]\[(?:catalogo|nome|marca|unidade|quantidade|preco)\]$/);
                 if (!note && !product) continue;
                 const sheetIndex = Number((product || note)[1]);
                 const productCount = product ? Number(product[2]) + 1 : 1;
@@ -172,6 +173,6 @@
                 }
             });
         });
-        show(0, false);
+        show(form.hasAttribute('data-start-products') ? 1 : 0, false);
     });
 })();

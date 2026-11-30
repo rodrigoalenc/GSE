@@ -100,7 +100,9 @@
                 form.elements.namedItem('revisao').value=savedDraft.revision;
             }
             if (key==='contrato/criar') form.dispatchEvent(new CustomEvent('gse:restore-products',{detail:savedDraft.fields}));
-            for (const [name,value] of Object.entries(savedDraft.fields)) {
+            const fields = Object.entries(savedDraft.fields);
+            if (key === 'contrato/criar') fields.sort(([a], [b]) => Number(b === 'fornecedor') - Number(a === 'fornecedor'));
+            for (const [name,value] of fields) {
                 const control = form.elements.namedItem(name);
                 if (!(control instanceof HTMLElement) || control.disabled || control.readOnly || ['hidden','password','file','checkbox','radio','submit','button'].includes(control.type)) continue;
                 control.value=String(value); control.dispatchEvent(new Event('input',{bubbles:true})); control.dispatchEvent(new Event('change',{bubbles:true}));

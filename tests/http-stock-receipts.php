@@ -18,19 +18,12 @@ function noteReceiptFields(string $html,string $formId): array
     return $fields;
 }
 
-$noteReceiptCreatePage=request('GET',$baseUrl.'/contrato/criar',$cookieAdmin);
-$noteReceiptCreated=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,[
-    '_csrf_token'=>csrf($noteReceiptCreatePage['body']),'_request_token'=>hiddenValue($noteReceiptCreatePage['body'],'_request_token',32),
-    'titulo'=>'Pedido fictício de recebimento por nota','valor'=>'100,00','fornecedor'=>'','folhas'=>[['observacao'=>'Entrega parcial','produtos'=>[
-        ['nome'=>'Açúcar recebimento','marca'=>'CHAM','unidade'=>'UN','quantidade'=>'5','preco'=>'1,00'],
-        ['nome'=>'Arroz recebimento','marca'=>'Teste','unidade'=>'K','quantidade'=>'4','preco'=>'1,00'],
-        ['nome'=>'Produto sem contagem','marca'=>'Teste','unidade'=>'UN','quantidade'=>'2','preco'=>'1,00'],
-    ]]],
-]);
-preg_match('#/contrato/detalhes/([0-9]+)#',$noteReceiptCreated['headers']['location'] ?? '',$noteReceiptMatch);
-checkHttp(isset($noteReceiptMatch[1]),'Recebimento: pedido fictício com três produtos criado');
-$noteReceiptContract=(int)$noteReceiptMatch[1];
 $noteReceiptDb=new PDO('sqlite:'.$database,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$noteReceiptContract=seedLegacyHttpOrder($noteReceiptDb,'Pedido fictício de recebimento por nota',[['Entrega parcial',[
+    ['Açúcar recebimento','CHAM','UN',5,100],
+    ['Arroz recebimento','Teste','K',4,100],
+    ['Produto sem contagem','Teste','UN',2,100],
+]]]);
 $noteReceiptSheet=(int)$noteReceiptDb->query('SELECT id FROM pedido_paginas WHERE id_pedido='.$noteReceiptContract)->fetchColumn();
 $noteReceiptItems=$noteReceiptDb->query('SELECT * FROM pedido_produtos WHERE id_pedido='.$noteReceiptContract.' ORDER BY id')->fetchAll();
 $noteReceiptFirst=(int)$noteReceiptItems[0]['id']; $noteReceiptSecond=(int)$noteReceiptItems[1]['id']; $noteReceiptPending=(int)$noteReceiptItems[2]['id'];

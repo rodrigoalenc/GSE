@@ -19,7 +19,8 @@ final class PedidoFormTest extends TestCase
         $xpath = new DOMXPath($document);
         self::assertSame(3, $xpath->query('//form/fieldset[@data-pedido-step]')->length);
         self::assertSame(0, $xpath->query('//form/fieldset[@data-pedido-step][@hidden or @disabled]')->length);
-        self::assertSame(1, $xpath->query('//form//button[@type="submit"]')->length);
+        self::assertSame(1, $xpath->query('//form//button[@type="submit" and not(@hidden)]')->length);
+        self::assertSame(1, $xpath->query('//select[@name="folhas[0][produtos][0][catalogo]"]')->length);
         self::assertSame('Pedido <teste>', $xpath->query('//input[@name="titulo"]')->item(0)->getAttribute('value'));
         self::assertSame('1.250,00', $xpath->query('//input[@name="valor"]')->item(0)->getAttribute('value'));
         self::assertSame(0, $xpath->query('//script')->length);

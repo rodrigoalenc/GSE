@@ -46,12 +46,13 @@ checkHttp($hardeningBefore===$hardeningDb->query('SELECT * FROM usuarios WHERE i
 $hardeningDb->prepare('DELETE FROM action_budgets WHERE bucket=?')->execute([$bucket]);
 $receiptPage=request('GET',$baseUrl.'/contrato/criar',$cookieAdmin);
 $receiptData=['_csrf_token'=>csrf($receiptPage['body']),'_request_token'=>hiddenValue($receiptPage['body'],'_request_token',32),
-    'titulo'=>'Contrato HTTP replay ficticio','valor'=>'100,00','fornecedor'=>''];
+    'titulo'=>'Contrato HTTP replay ficticio','valor'=>'100,00','fornecedor'=>(string)$httpOrderSupplier];
 $created=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,$receiptData);
 $count=(int)$hardeningDb->query('SELECT COUNT(*) FROM pedidos')->fetchColumn();
 $audits=(int)$hardeningDb->query('SELECT COUNT(*) FROM security_audit')->fetchColumn();
 $replayed=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,$receiptData);
-checkHttp($created['status']===302 && $replayed['status']===302 && $created['headers']['location']===$replayed['headers']['location']
+checkHttp($created['status']===302 && $replayed['status']===302 && str_contains($created['headers']['location'] ?? '', '/contrato/detalhes/')
+    && $created['headers']['location']===$replayed['headers']['location']
     && $count===(int)$hardeningDb->query('SELECT COUNT(*) FROM pedidos')->fetchColumn()
     && $audits===(int)$hardeningDb->query('SELECT COUNT(*) FROM security_audit')->fetchColumn(),'Replay HTTP sem JavaScript preserva contrato e auditoria únicos');
 $mismatch=request('POST',$baseUrl.'/contrato/criar',$cookieAdmin,[...$receiptData,'titulo'=>'Conteudo divergente ficticio']);

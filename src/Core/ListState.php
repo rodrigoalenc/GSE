@@ -21,6 +21,7 @@ final class ListState
         'certidao/configurar' => ['busca'],
         'contrato' => ['busca', 'pagina', 'situacao'],
         'estoque' => ['busca', 'pagina'],
+        'estoque/pedidos' => ['busca', 'pagina'],
         'usuario' => ['q', 'pagina'],
         'turma' => ['q', 'ativo'],
         'relatorio' => ['turma', 'dva', 'ativo', 'pagina'],

@@ -186,6 +186,7 @@ document.querySelectorAll('[data-contract-certificate-form]').forEach((form) => 
     };
     supplier.addEventListener('change', update);
     form.addEventListener('submit', (event) => {
+        if (event.submitter?.name === 'carregar_catalogo') return;
         if (!update()) { event.preventDefault(); alert.scrollIntoView({block: 'center'}); }
     });
     update();
@@ -455,19 +456,45 @@ document.addEventListener('change', (event) => {
 const contractBuilder = document.querySelector('[data-contract-builder]');
 if (contractBuilder) {
     const sheetContainer = contractBuilder.querySelector('[data-contract-sheets]');
+    const supplier = document.getElementById('fornecedor');
+    const catalogSource = contractBuilder.querySelector('[data-order-catalog]');
+    const catalogEmpty = contractBuilder.querySelector('[data-order-catalog-empty]');
+    const catalogCreate = contractBuilder.querySelector('[data-order-catalog-create]');
+    const catalogRefresh = contractBuilder.querySelector('[data-order-catalog-refresh]');
+    const catalogCreateUrl = new URL(catalogCreate.href);
+    const optionsBySupplier = new Map([...catalogSource.content.querySelectorAll('optgroup')]
+        .map(group => [group.dataset.fornecedor, [...group.children]]));
+    catalogRefresh.hidden = false;
+    catalogRefresh.addEventListener('click', () => {
+        const form = contractBuilder.closest('form');
+        form.requestSubmit(form.querySelector('[data-order-catalog-submit]'));
+    });
     const money = (cents) => new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'}).format(cents / 100);
     const cents = window.GseMoney.cents;
     const refresh = () => {
         let total = 0;
         let invalidPrice = false;
+        const options = optionsBySupplier.get(supplier.value) || [];
+        catalogEmpty.hidden = supplier.value === '' || options.length > 0;
+        if (!catalogEmpty.hidden) {
+            catalogCreateUrl.searchParams.set('fornecedor', supplier.value);
+            catalogCreate.href = catalogCreateUrl.href;
+        }
         sheetContainer.querySelectorAll('[data-contract-sheet]').forEach((sheet, sheetIndex) => {
             sheet.querySelector('[data-sheet-number]').textContent = String(sheetIndex + 1);
             sheet.querySelector('textarea').name = `folhas[${sheetIndex}][observacao]`;
             sheet.querySelectorAll('[data-contract-product]').forEach((product, productIndex) => {
                 product.querySelectorAll('input, select').forEach((input) => {
-                    const field = input.name.match(/\[(nome|marca|unidade|quantidade|preco)\]$/)?.[1];
+                    const field = input.name.match(/\[(catalogo|quantidade|preco)\]$/)?.[1];
                     if (field) input.name = `folhas[${sheetIndex}][produtos][${productIndex}][${field}]`;
                 });
+                const select = product.querySelector('[data-catalog-product]');
+                if (select.dataset.supplier !== supplier.value) {
+                    const previous = select.value;
+                    select.replaceChildren(select.options[0], ...options.map(option => option.cloneNode(true)));
+                    select.value = options.some(option => option.value === previous) ? previous : '';
+                    select.dataset.supplier = supplier.value;
+                }
                 const quantity = Number(product.querySelector('[name$="[quantidade]"]').value) || 0;
                 const price = product.querySelector('[name$="[preco]"]');
                 const parsed = cents(price.value);
@@ -501,7 +528,7 @@ if (contractBuilder) {
     const removeWithUndo = (element, label, focusTarget) => {
         const parent = element.parentNode;
         const next = element.nextSibling;
-        const filled = [...element.querySelectorAll('input, textarea, select')].some((input) => input.tagName === 'SELECT' ? input.value !== 'UN' : input.value.trim() !== '');
+        const filled = [...element.querySelectorAll('input, textarea, select')].some((input) => input.value.trim() !== '');
         element.remove();
         focusTarget?.focus();
         if (!filled) return;
@@ -524,12 +551,7 @@ if (contractBuilder) {
         element.querySelectorAll('[id^="validation-field-"]').forEach((input) => {
             input.removeAttribute('id'); input.removeAttribute('aria-describedby'); input.removeAttribute('aria-invalid');
         });
-        element.querySelectorAll('[data-contract-unit]').forEach((select) => {
-            select.querySelectorAll('[data-unit-invalid]').forEach((option) => option.remove());
-            select.removeAttribute('aria-invalid');
-            select.value = 'UN';
-        });
-        element.querySelectorAll('[data-unit-warning]').forEach((warning) => warning.remove());
+        element.querySelectorAll('[data-catalog-product]').forEach((select) => { select.value = ''; });
     };
     contractBuilder.addEventListener('click', (event) => {
         const button = event.target.closest('button');
@@ -549,16 +571,20 @@ if (contractBuilder) {
             const copy = sheet.querySelector('[data-contract-product]').cloneNode(true);
             resetProductFields(copy);
             sheet.querySelector('[data-contract-products]').append(copy);
-            copy.querySelector('input').focus();
+            copy.querySelector('[data-catalog-product]').focus();
         } else if (button.matches('[data-remove-product]') && sheet.querySelectorAll('[data-contract-product]').length > 1) {
             removeWithUndo(button.closest('[data-contract-product]'), 'Produto', sheet.querySelector('[data-add-product]'));
         }
         refresh();
     });
     contractBuilder.addEventListener('input', refresh);
+    supplier.addEventListener('change', refresh);
     document.querySelector('#valor').addEventListener('input', refresh);
     refresh();
 }
+
+const catalogAction = fragmentTarget(location.hash);
+if (catalogAction?.matches('.stock-catalog-action')) revealFragmentTarget(catalogAction);
 
 const contractTabs = document.querySelector('[data-contract-tabs]');
 if (contractTabs) {

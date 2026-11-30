@@ -10,6 +10,7 @@ use src\Core\SqliteTransaction;
 require_once ROOT_PATH . '/src/Core/RequestReceipt.php';
 require_once ROOT_PATH . '/src/Core/UiPresentation.php';
 require_once ROOT_PATH . '/src/Services/ContratoCertidaoService.php';
+require_once ROOT_PATH . '/src/Model/EstoqueCatalogo.php';
 
 /** @phpstan-import-type ExpiredCertificate from ContratoCertidaoService */
 final class Contrato extends Model
@@ -17,9 +18,13 @@ final class Contrato extends Model
     public const MAX_SHEETS = 20;
     public const MAX_ITEMS = 100;
 
-    private const STOCK_COLUMNS = "COALESCE((SELECT SUM(m.quantidade) FROM estoque_movimentos m WHERE m.produto_id=i.id),0) AS saldo,
+    private const STOCK_COLUMNS = "COALESCE(c.saldo,(SELECT SUM(m.quantidade) FROM estoque_movimentos m WHERE m.produto_id=i.id),0) AS saldo,
+        c.revisao AS catalogo_revisao,
+        CASE WHEN i.catalogo_id IS NOT NULL THEN 1 ELSE i.estoque_inicializado END AS estoque_inicializado,
+        CASE WHEN i.catalogo_id IS NOT NULL THEN c.estoque_minimo ELSE i.estoque_minimo END AS estoque_minimo,
+        CASE WHEN i.catalogo_id IS NOT NULL THEN c.estoque_maximo ELSE i.estoque_maximo END AS estoque_maximo,
         EXISTS(SELECT 1 FROM modulo5_valores_legados v WHERE v.tabela='pedido_produtos' AND v.registro_id=i.id) AS legado,
-        CASE WHEN i.estoque_inicializado=1
+        CASE WHEN i.catalogo_id IS NULL AND i.estoque_inicializado=1
             AND NOT EXISTS(SELECT 1 FROM estoque_movimentos m WHERE m.produto_id=i.id)
             AND NOT EXISTS(SELECT 1 FROM modulo5_operacoes o WHERE o.recurso_id=i.id
                 AND o.tipo IN ('abertura_estoque','abertura_zero_conferida','abertura_legada_conferida'))
@@ -174,7 +179,7 @@ final class Contrato extends Model
         }
         $scope = $sheetNumber === null ? '' : ' AND i.numero_pagina=?';
         $query = self::$pdo->prepare('SELECT i.*, ' . self::STOCK_COLUMNS
-            . ' FROM pedido_produtos i WHERE i.id_pedido=?' . $scope . ' ORDER BY i.numero_pagina,i.id');
+            . ' FROM pedido_produtos i LEFT JOIN estoque_catalogo c ON c.id=i.catalogo_id WHERE i.id_pedido=?' . $scope . ' ORDER BY i.numero_pagina,i.id');
         $query->execute($arguments);
         return $query->fetchAll();
     }
@@ -217,7 +222,7 @@ final class Contrato extends Model
     public function stockList(string $search='',int $page=1): array
     {
         $term='%'.str_replace(['\\','%','_'],['\\\\','\\%','\\_'],mb_substr(trim($search),0,100)).'%';
-        $from=" FROM pedido_produtos i JOIN pedidos p ON p.id=i.id_pedido WHERE p.excluido_em IS NULL AND "
+        $from=" FROM pedido_produtos i JOIN pedidos p ON p.id=i.id_pedido LEFT JOIN estoque_catalogo c ON c.id=i.catalogo_id WHERE p.excluido_em IS NULL AND i.catalogo_id IS NULL AND "
             . self::ACTIVE_STOCK_ITEM . " AND (i.nome_produto LIKE ? ESCAPE '\\' OR i.marca LIKE ? ESCAPE '\\' OR p.titulo LIKE ? ESCAPE '\\')";
         $count=self::$pdo->prepare('SELECT COUNT(*)'.$from); $count->execute([$term,$term,$term]); $total=(int)$count->fetchColumn();
         $pages=max(1,(int)ceil($total/20)); $page=max(1,min($page,$pages));
@@ -230,8 +235,8 @@ final class Contrato extends Model
     public function stockOrders(string $search, int $page): array
     {
         $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr(trim($search), 0, 100)) . '%';
-        $activeItems = ' FROM pedido_produtos i WHERE i.id_pedido=p.id AND ' . self::ACTIVE_STOCK_ITEM;
-        $from = " FROM pedidos p WHERE p.excluido_em IS NULL AND (p.titulo LIKE ? ESCAPE '\\' OR EXISTS(
+        $activeItems = ' FROM pedido_produtos i WHERE i.id_pedido=p.id AND i.catalogo_id IS NULL AND ' . self::ACTIVE_STOCK_ITEM;
+        $from = " FROM pedidos p WHERE p.excluido_em IS NULL AND p.usa_catalogo=0 AND (p.titulo LIKE ? ESCAPE '\\' OR EXISTS(
             SELECT 1" . $activeItems . " AND (i.nome_produto LIKE ? ESCAPE '\\' OR i.marca LIKE ? ESCAPE '\\')
         ))";
         $count = self::$pdo->prepare('SELECT COUNT(*)' . $from);
@@ -254,21 +259,24 @@ final class Contrato extends Model
     public function stockOrderItems(int $id): array
     {
         $query = self::$pdo->prepare('SELECT i.*, ' . self::STOCK_COLUMNS
-            . ' FROM pedido_produtos i JOIN pedidos p ON p.id=i.id_pedido
-                WHERE i.id_pedido=? AND p.excluido_em IS NULL AND ' . self::ACTIVE_STOCK_ITEM
+            . ' FROM pedido_produtos i JOIN pedidos p ON p.id=i.id_pedido LEFT JOIN estoque_catalogo c ON c.id=i.catalogo_id
+                WHERE i.id_pedido=? AND p.excluido_em IS NULL AND i.catalogo_id IS NULL AND ' . self::ACTIVE_STOCK_ITEM
             . ' ORDER BY i.numero_pagina,i.id');
         $query->execute([$id]);
         return $query->fetchAll();
     }
 
-    public function create(string $title, string $money, string $supplier, int $actor, ?string $requestToken = null): int
+    public function create(string $title, string $money, string $supplier, int $actor, ?string $requestToken = null, bool $useCatalog = false): int
     {
         $title = $this->title($title); $cents = self::cents($money); $supplierId = $this->supplier($supplier, null);
-        return SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($title,$cents,$supplierId,$actor,$requestToken): int {
-            $result = RequestReceipt::run($pdo,$actor,'contract.create',$requestToken,[$title,$cents,$supplierId], function () use ($pdo,$title,$cents,$supplierId,$actor): int {
+        if ($useCatalog && $supplierId === null) { throw new DomainException('Selecione o fornecedor do pedido.'); }
+        return SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($title,$cents,$supplierId,$actor,$requestToken,$useCatalog): int {
+            $payload = $useCatalog ? [$title,$cents,$supplierId,true] : [$title,$cents,$supplierId];
+            $result = RequestReceipt::run($pdo,$actor,'contract.create',$requestToken,$payload, function () use ($pdo,$title,$cents,$supplierId,$actor,$useCatalog): int {
+                if ($useCatalog) { $this->supplier((string)$supplierId,null); }
                 $this->certificateRules()->assertCanCreate($supplierId);
-                $query = $pdo->prepare('INSERT INTO pedidos(titulo,valor_total,valor_centavos,qtd_paginas,id_fornecedor) VALUES(?,?,?,?,?)');
-                $query->execute([$title,$cents/100,$cents,1,$supplierId]);
+                $query = $pdo->prepare('INSERT INTO pedidos(titulo,valor_total,valor_centavos,qtd_paginas,id_fornecedor,usa_catalogo) VALUES(?,?,?,?,?,?)');
+                $query->execute([$title,$cents/100,$cents,1,$supplierId,(int)$useCatalog]);
                 $id = (int) $pdo->lastInsertId();
                 $pdo->prepare('INSERT INTO pedido_paginas(id_pedido,numero_pagina,valor_pagina,valor_centavos,observacao) VALUES(?,1,0,0,\'\')')->execute([$id]);
                 $this->audit($pdo,'created','contrato',$id,$actor);
@@ -280,11 +288,12 @@ final class Contrato extends Model
     }
 
     /** @param array<mixed> $sheets */
-    public function createDetailed(string $title, string $money, string $supplier, array $sheets, int $actor, ?string $requestToken = null): int
+    public function createDetailed(string $title, string $money, string $supplier, array $sheets, int $actor, ?string $requestToken = null, bool $useCatalog = false): int
     {
         $title = $this->title($title);
         $cents = self::cents($money);
         $supplierId = $this->supplier($supplier, null);
+        if ($useCatalog && $supplierId === null) { throw new DomainException('Selecione o fornecedor do pedido.'); }
         if ($sheets === [] || count($sheets) > self::MAX_SHEETS) { throw new DomainException('Informe de 1 a 20 notas.'); }
         $validated = [];
         $allocated = 0;
@@ -297,41 +306,61 @@ final class Contrato extends Model
             $normalized = [];
             foreach ($products as $product) {
                 if (!is_array($product)) { throw new DomainException('Produto inválido.'); }
-                foreach (['nome','marca','unidade','quantidade','preco'] as $field) {
+                foreach (['quantidade','preco'] as $field) {
                     if (!is_string($product[$field] ?? null)) { throw new DomainException('Campo de produto inválido: '.$field); }
                 }
-                $name = $this->title($product['nome']);
-                $brand = trim($product['marca']);
-                $unit = trim($product['unidade']);
-                if ($unit === '' || mb_strlen($unit)>30 || mb_strlen($brand)>100 || preg_match('/[\p{C}]/u',$unit.$brand)) {
-                    throw new DomainException('Unidade ou marca inválida.');
+                $catalogId = null;
+                $name = $brand = $unit = '';
+                if ($useCatalog) {
+                    $catalogId = self::integer($product['catalogo'] ?? null, 1);
+                } else {
+                    foreach (['nome','marca','unidade'] as $field) {
+                        if (!is_string($product[$field] ?? null)) { throw new DomainException('Campo de produto inválido: '.$field); }
+                    }
+                    $name = $this->title($product['nome']);
+                    $brand = trim($product['marca']);
+                    $unit = trim($product['unidade']);
+                    if ($unit === '' || mb_strlen($unit)>30 || mb_strlen($brand)>100 || preg_match('/[\p{C}]/u',$unit.$brand)) {
+                        throw new DomainException('Unidade ou marca inválida.');
+                    }
                 }
-                $quantity = self::integer($product['quantidade'],1,1000000);
-                $price = self::cents($product['preco']);
+                $quantity = self::integer($product['quantidade'] ?? null,1,1000000);
+                $price = self::cents($product['preco'] ?? null);
                 if ($price > intdiv(PHP_INT_MAX,$quantity)) { throw new DomainException('Total fora do limite.'); }
                 $total = $quantity*$price;
                 if ($allocated > PHP_INT_MAX-$total) { throw new DomainException('Total fora do limite.'); }
                 $allocated += $total;
-                $normalized[] = [$name,$brand,$unit,$quantity,$price,$total];
+                $normalized[] = $useCatalog
+                    ? [$name,$brand,$unit,$quantity,$price,$total,$catalogId]
+                    : [$name,$brand,$unit,$quantity,$price,$total];
                 if (++$itemCount > self::MAX_ITEMS) { throw new DomainException('Limite de 100 produtos por pedido.'); }
             }
             $validated[] = [trim($note),$normalized];
         }
         if ($allocated > $cents) { throw new DomainException('Itens ultrapassam o valor contratado.'); }
-        return SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($title,$cents,$supplierId,$validated,$actor,$requestToken): int {
-            $result = RequestReceipt::run($pdo,$actor,'contract.create',$requestToken,[$title,$cents,$supplierId,$validated], function () use ($pdo,$title,$cents,$supplierId,$actor,$validated): int {
+        return SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($title,$cents,$supplierId,$validated,$actor,$requestToken,$useCatalog): int {
+            $payload = $useCatalog ? [$title,$cents,$supplierId,$validated,true] : [$title,$cents,$supplierId,$validated];
+            $result = RequestReceipt::run($pdo,$actor,'contract.create',$requestToken,$payload, function () use ($pdo,$title,$cents,$supplierId,$actor,$validated,$useCatalog): int {
+                if ($useCatalog) { $this->supplier((string)$supplierId,null); }
                 $this->certificateRules()->assertCanCreate($supplierId);
-                $pdo->prepare('INSERT INTO pedidos(titulo,valor_total,valor_centavos,qtd_paginas,id_fornecedor) VALUES(?,?,?,?,?)')
-                    ->execute([$title,$cents/100,$cents,count($validated),$supplierId]);
+                $pdo->prepare('INSERT INTO pedidos(titulo,valor_total,valor_centavos,qtd_paginas,id_fornecedor,usa_catalogo) VALUES(?,?,?,?,?,?)')
+                    ->execute([$title,$cents/100,$cents,count($validated),$supplierId,(int)$useCatalog]);
                 $id = (int)$pdo->lastInsertId();
                 $insertSheet = $pdo->prepare('INSERT INTO pedido_paginas(id_pedido,numero_pagina,valor_pagina,valor_centavos,observacao) VALUES(?,?,?,?,?)');
-                $insertItem = $pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+                $insertItem = $pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos,catalogo_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+                $catalog = $useCatalog ? new EstoqueCatalogo() : null;
                 foreach ($validated as $index => [$note,$products]) {
                     $number = $index+1;
                     $sheetTotal = array_sum(array_column($products,5));
                     $insertSheet->execute([$id,$number,$sheetTotal/100,$sheetTotal,$note]);
-                    foreach ($products as [$name,$brand,$unit,$quantity,$price,$total]) {
-                        $insertItem->execute([$id,$number,$name,$brand,$unit,$quantity,$price/100,$total/100,$quantity,$price,$total]);
+                    foreach ($products as $product) {
+                        [$name,$brand,$unit,$quantity,$price,$total] = $product;
+                        $catalogId = $product[6] ?? null;
+                        if ($catalog !== null && $catalogId !== null) {
+                            $entry = $catalog->forOrder($catalogId,(int)$supplierId);
+                            [$name,$brand,$unit] = [$entry['nome'],$entry['marca'],$entry['unidade']];
+                        }
+                        $insertItem->execute([$id,$number,$name,$brand,$unit,$quantity,$price/100,$total/100,$quantity,$price,$total,$catalogId]);
                     }
                 }
                 $this->audit($pdo,'created','contrato',$id,$actor);
@@ -349,12 +378,23 @@ final class Contrato extends Model
             $old = $this->find($id);
             $this->active($old);
             $supplierId = $this->supplier($supplier, $old['id_fornecedor'] === null ? null : (int)$old['id_fornecedor']);
+            if ((int)$old['usa_catalogo'] === 1 && $supplierId === null) { throw new DomainException('Selecione o fornecedor do pedido.'); }
+            if ($supplierId !== ($old['id_fornecedor'] === null ? null : (int)$old['id_fornecedor']) && $this->hasCatalogItems($id)) {
+                throw new DomainException('O fornecedor não pode mudar depois que o pedido tem produtos do estoque.');
+            }
             $this->assertAllocationLimits($id,$cents);
             $query = $pdo->prepare('UPDATE pedidos SET titulo=?,valor_total=?,valor_centavos=?,id_fornecedor=?,revisao=revisao+1 WHERE id=? AND revisao=?');
             $query->execute([$title,$cents/100,$cents,$supplierId,$id,$revision]);
             if ($query->rowCount() !== 1) { throw new DomainException('Pedido alterado por outra pessoa. Atualize a página.'); }
             $this->audit($pdo,'updated','contrato',$id,$actor);
         });
+    }
+
+    public function hasCatalogItems(int $id): bool
+    {
+        $query = self::$pdo->prepare('SELECT 1 FROM pedido_produtos WHERE id_pedido=? AND catalogo_id IS NOT NULL LIMIT 1');
+        $query->execute([$id]);
+        return (bool)$query->fetchColumn();
     }
 
     public function reconcileLegacyItem(int $contractId,int $itemId,int $quantity,string $price,int $revision,int $actor): void
@@ -418,7 +458,7 @@ final class Contrato extends Model
                     if ((int)$item['numero_pagina'] !== (int)$copy['numero_pagina'] || $item['excluido_em'] !== null) { continue; }
                     if ($item['total_centavos'] === null) { throw new DomainException('Item legado precisa de conciliação antes da cópia.'); }
                     $this->ensureAllocation($id,(int)$item['total_centavos'],$isAdditive);
-                    $pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos) VALUES(?,?,?,?,?,?,?,?,?,?,?)')->execute([$id,$number,$item['nome_produto'],$item['marca'],$item['unidade'],$item['quantidade'],$item['valor_unitario'],$item['valor_total'],$item['quantidade_contratada'],$item['preco_centavos'],$item['total_centavos']]);
+                    $pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos,catalogo_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$id,$number,$item['nome_produto'],$item['marca'],$item['unidade'],$item['quantidade'],$item['valor_unitario'],$item['valor_total'],$item['quantidade_contratada'],$item['preco_centavos'],$item['total_centavos'],$item['catalogo_id']]);
                 }
                 $this->recalculate($id,$number);
             }
@@ -436,16 +476,26 @@ final class Contrato extends Model
             $sheet=$this->sheet($contractId,$sheetId);
             if ($sheet['excluido_em'] !== null || (int)$contract['revisao'] !== $revision) { throw new DomainException('Nota indisponível ou pedido alterado. Atualize a página.'); }
             $this->assertCapacity($contractId, 0, 1);
-            $name=$this->title((string)($data['nome'] ?? ''));
-            $brand=mb_substr(trim((string)($data['marca'] ?? '')),0,100);
-            $unit=mb_substr(trim((string)($data['unidade'] ?? '')),0,30);
-            if ($unit === '' || preg_match('/[\p{C}]/u',$unit.$brand)) { throw new DomainException('Unidade ou marca inválida.'); }
+            $catalogId = null;
+            $catalog = new EstoqueCatalogo();
+            $supplierId = (int)$contract['id_fornecedor'];
+            if ((int)$contract['usa_catalogo'] === 1 || ($data['catalogo'] ?? '') !== '' || $catalog->hasOrderProducts($supplierId)) {
+                if (($data['catalogo'] ?? '') === '') { throw new DomainException('Selecione um produto do fornecedor no Estoque.'); }
+                $catalogId = self::integer($data['catalogo'] ?? null,1);
+                $entry = $catalog->forOrder($catalogId,$supplierId);
+                [$name,$brand,$unit] = [$entry['nome'],$entry['marca'],$entry['unidade']];
+            } else {
+                $name=$this->title((string)($data['nome'] ?? ''));
+                $brand=mb_substr(trim((string)($data['marca'] ?? '')),0,100);
+                $unit=mb_substr(trim((string)($data['unidade'] ?? '')),0,30);
+                if ($unit === '' || preg_match('/[\p{C}]/u',$unit.$brand)) { throw new DomainException('Unidade ou marca inválida.'); }
+            }
             $quantity=self::integer($data['quantidade'] ?? null,1,1000000);
             $price=self::cents($data['preco'] ?? null);
             if ($price > intdiv(PHP_INT_MAX,$quantity)) { throw new DomainException('Total fora do limite.'); }
             $total=$quantity*$price; $this->ensureAllocation($contractId,$total,(int)$sheet['aditivo']===1);
-            $query=$pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
-            $query->execute([$contractId,$sheet['numero_pagina'],$name,$brand,$unit,$quantity,$price/100,$total/100,$quantity,$price,$total]);
+            $query=$pdo->prepare('INSERT INTO pedido_produtos(id_pedido,numero_pagina,nome_produto,marca,unidade,quantidade,valor_unitario,valor_total,quantidade_contratada,preco_centavos,total_centavos,catalogo_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+            $query->execute([$contractId,$sheet['numero_pagina'],$name,$brand,$unit,$quantity,$price/100,$total/100,$quantity,$price,$total,$catalogId]);
             $itemId=(int)$pdo->lastInsertId();
             $this->recalculate($contractId,(int)$sheet['numero_pagina']);
             $pdo->prepare('UPDATE pedidos SET revisao=revisao+1 WHERE id=?')->execute([$contractId]);
@@ -461,10 +511,14 @@ final class Contrato extends Model
             $old=$this->item($contractId,$itemId); $this->active($this->find($contractId));
             $sheet=$this->activeItemSheet($contractId,(int)$old['numero_pagina']);
             if ($old['excluido_em'] !== null || (int)$old['revisao'] !== $revision || $old['total_centavos'] === null) { throw new DomainException('Produto alterado ou legado pendente.'); }
-            $name=$this->title((string)($data['nome'] ?? ''));
-            $brand=mb_substr(trim((string)($data['marca'] ?? '')),0,100);
-            $unit=mb_substr(trim((string)($data['unidade'] ?? '')),0,30);
-            if ($unit === '' || preg_match('/[\p{C}]/u',$unit.$brand)) { throw new DomainException('Unidade ou marca inválida.'); }
+            if ($old['catalogo_id'] !== null) {
+                [$name,$brand,$unit] = [$old['nome_produto'],$old['marca'],$old['unidade']];
+            } else {
+                $name=$this->title((string)($data['nome'] ?? ''));
+                $brand=mb_substr(trim((string)($data['marca'] ?? '')),0,100);
+                $unit=mb_substr(trim((string)($data['unidade'] ?? '')),0,30);
+                if ($unit === '' || preg_match('/[\p{C}]/u',$unit.$brand)) { throw new DomainException('Unidade ou marca inválida.'); }
+            }
             $quantity=self::integer($data['quantidade'] ?? null,1,1000000);
             $price=self::cents($data['preco'] ?? null);
             if ($price > intdiv(PHP_INT_MAX,$quantity)) { throw new DomainException('Total fora do limite.'); }
@@ -590,7 +644,7 @@ final class Contrato extends Model
 
     private function writeStockConfiguration(PDO $pdo,int $contractId,int $itemId,?int $minimum,?int $maximum,int $revision,int $actor,?int $opening,?string $key,bool $admin): void
     {
-        $item=$this->item($contractId,$itemId); $this->active($this->find($contractId));
+        $item=$this->legacyStockItem($contractId,$itemId); $this->active($this->find($contractId));
         $this->activeItemSheet($contractId,(int)$item['numero_pagina']);
         if ($item['excluido_em'] !== null || (int)$item['revisao'] !== $revision) { throw new DomainException('Produto alterado por outra pessoa. Atualize a página.'); }
         $this->validateStockLimits($minimum,$maximum);
@@ -637,7 +691,7 @@ final class Contrato extends Model
         SqliteTransaction::immediate(self::$pdo,function(PDO $pdo) use ($contractId,$itemId,$physicalQuantity,$unit,$minimum,$maximum,$revision,$actor,$reason,$key): void {
             $q=$pdo->prepare("SELECT 1 FROM usuarios WHERE id=? AND tipo='administrador' AND ativo=1"); $q->execute([$actor]);
             if (!$q->fetchColumn()) { throw new DomainException('Recuperação de abertura antiga exige administrador ativo.'); }
-            $item=$this->item($contractId,$itemId); $this->active($this->find($contractId));
+            $item=$this->legacyStockItem($contractId,$itemId); $this->active($this->find($contractId));
             $q=$pdo->prepare('SELECT 1 FROM pedido_paginas WHERE id_pedido=? AND numero_pagina=? AND excluido_em IS NULL');
             $q->execute([$contractId,$item['numero_pagina']]);
             if (!$q->fetchColumn()) { throw new DomainException('Produto sem nota ativa vinculada ao pedido.'); }
@@ -670,7 +724,7 @@ final class Contrato extends Model
     public function move(int $contractId, int $itemId, string $type, int $quantity, string $reason, string $key, int $actor, int $revision, ?int $originalId = null): void
     {
         SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($contractId,$itemId,$type,$quantity,$reason,$key,$actor,$revision,$originalId): void {
-            $item=$this->item($contractId,$itemId); $this->active($this->find($contractId));
+            $item=$this->legacyStockItem($contractId,$itemId); $this->active($this->find($contractId));
             $this->activeItemSheet($contractId,(int)$item['numero_pagina']);
             if ($item['excluido_em'] !== null || (int)$item['estoque_inicializado'] !== 1) { throw new DomainException('Estoque não inicializado ou produto indisponível.'); }
             $q=$pdo->prepare("SELECT 1 FROM estoque_movimentos WHERE produto_id=? UNION SELECT 1 FROM modulo5_operacoes WHERE recurso_id=? AND tipo IN ('abertura_estoque','abertura_zero_conferida','abertura_legada_conferida') LIMIT 1");
@@ -708,6 +762,9 @@ final class Contrato extends Model
             if (isset($normalized[$itemId])) { throw new DomainException('Produto repetido no recebimento.'); }
             $quantity=self::integer($line['quantity'] ?? null);
             $normalized[$itemId]=['id'=>$itemId,'revision'=>self::integer($line['revision'] ?? null,1),'quantity'=>$quantity];
+            if (isset($line['catalog_revision'])) {
+                $normalized[$itemId]['catalog_revision']=self::integer($line['catalog_revision'],1);
+            }
             $hasReceipt=$hasReceipt || $quantity>0;
         }
         if (!$hasReceipt) { throw new DomainException('Informe a quantidade recebida de pelo menos um produto.'); }
@@ -717,6 +774,8 @@ final class Contrato extends Model
                 $this->active($this->find($contractId));
                 $sheet=$this->sheet($contractId,$sheetId);
                 if ($sheet['excluido_em']!==null) { throw new DomainException('Nota indisponível para recebimento.'); }
+                $catalog = new EstoqueCatalogo();
+                $catalogReceipts = [];
                 foreach ($normalized as $line) {
                     $item=$this->item($contractId,$line['id']);
                     if ($item['excluido_em']!==null || (int)$item['numero_pagina']!==(int)$sheet['numero_pagina']) {
@@ -724,6 +783,14 @@ final class Contrato extends Model
                     }
                     if ((int)$item['revisao']!==$line['revision']) { throw new DomainException('Estoque alterado por outra pessoa. Confira novamente o recebimento.'); }
                     if ($line['quantity']===0) { continue; }
+                    if ($item['catalogo_id'] !== null) {
+                        $entry = $catalog->find((int)$item['catalogo_id']);
+                        if ((int)$entry['revisao'] !== ($line['catalog_revision'] ?? null)) {
+                            throw new DomainException('O saldo do produto mudou. Confira novamente o recebimento.');
+                        }
+                        $catalogReceipts[] = ['catalog'=>(int)$item['catalogo_id'], 'id'=>$line['id'], 'quantity'=>$line['quantity']];
+                        continue;
+                    }
                     if ((int)$item['estoque_inicializado']!==1) { throw new DomainException('Confirme a quantidade inicial do produto em Estoque antes de registrar o recebimento.'); }
                     $q=$pdo->prepare("SELECT 1 FROM estoque_movimentos WHERE produto_id=? UNION SELECT 1 FROM modulo5_operacoes WHERE recurso_id=? AND tipo IN ('abertura_estoque','abertura_zero_conferida','abertura_legada_conferida') LIMIT 1");
                     $q->execute([$line['id'],$line['id']]);
@@ -734,6 +801,10 @@ final class Contrato extends Model
                     $this->insertMovement($pdo,$line['id'],'entrada',$line['quantity'],'Recebimento da nota '.$sheet['numero_pagina'].' do pedido '.$contractId,$actor,$movementKey,null);
                     $pdo->prepare('UPDATE pedido_produtos SET revisao=revisao+1 WHERE id=?')->execute([$line['id']]);
                     $this->audit($pdo,'stock_entrada','produto',$line['id'],$actor);
+                }
+                foreach ($catalogReceipts as $receipt) {
+                    $catalog->receiveNoteLine($pdo,$receipt['catalog'],$sheetId,$receipt['id'],$receipt['quantity'],$actor);
+                    $pdo->prepare('UPDATE pedido_produtos SET revisao=revisao+1 WHERE id=?')->execute([$receipt['id']]);
                 }
                 $this->audit($pdo,'sheet_received','folha',$sheetId,$actor);
                 return $sheetId;
@@ -755,7 +826,9 @@ final class Contrato extends Model
                 if ($item['excluido_em'] !== null) { continue; }
                 if ($itemId !== null && (int)$item['id'] !== $itemId) { continue; }
                 if ($sheetId !== null && (int)$item['numero_pagina'] !== (int)$this->sheet($contractId,$sheetId)['numero_pagina']) { continue; }
-                if ((int)$item['saldo'] !== 0) { throw new DomainException('Há saldo físico. Registre a destinação antes da exclusão.'); }
+                if ($item['catalogo_id'] === null && (int)$item['saldo'] !== 0) {
+                    throw new DomainException('Há saldo físico. Registre a destinação antes da exclusão.');
+                }
             }
             $pdo->prepare('UPDATE '.$table.' SET excluido_em=?,excluido_por=? WHERE '.$where.' AND excluido_em IS NULL')->execute($itemId !== null ? [gmdate('Y-m-d H:i:s'),$actor,$itemId,$contractId] : ($sheetId !== null ? [gmdate('Y-m-d H:i:s'),$actor,$sheetId,$contractId] : [gmdate('Y-m-d H:i:s'),$actor,$contractId]));
             if ($itemId !== null) { $item=$this->item($contractId,$itemId); $this->recalculate($contractId,(int)$item['numero_pagina']); }
@@ -803,6 +876,16 @@ final class Contrato extends Model
     {
         $q=self::$pdo->prepare('SELECT * FROM pedido_produtos WHERE id=? AND id_pedido=?'); $q->execute([$itemId,$contractId]);
         return $q->fetch() ?: throw new DomainException('Produto não pertence ao pedido.');
+    }
+
+    /** @return array<string,mixed> */
+    private function legacyStockItem(int $contractId, int $itemId): array
+    {
+        $item = $this->item($contractId,$itemId);
+        if ($item['catalogo_id'] !== null) {
+            throw new DomainException('Use o produto do fornecedor na tela Estoque para essa operação.');
+        }
+        return $item;
     }
 
     /** @return array<string,mixed> */

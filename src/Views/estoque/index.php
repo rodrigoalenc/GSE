@@ -1,6 +1,7 @@
+<nav class="stock-form-actions mb-3" aria-label="Navegação do estoque"><a class="btn btn-secondary" href="<?= e(url('estoque')) ?>">Voltar aos fornecedores</a></nav>
 <section class="relatorio" aria-labelledby="stock-orders-title">
     <h2 id="stock-orders-title">Pedidos no estoque</h2>
-    <form method="post" action="<?= e(url('estoque')) ?>" class="mb-3" role="search" data-list-state-form>
+    <form method="post" action="<?= e(url('estoque/pedidos')) ?>" class="mb-3" role="search" data-list-state-form>
         <?= list_state_fields() ?>
         <label for="busca">Buscar pedido, produto ou marca</label>
         <div class="d-flex gap-2">
@@ -10,7 +11,7 @@
         </div>
     </form>
     <?php if ($search !== ''): ?>
-        <form id="stock-clear-search" method="post" action="<?= e(url('estoque')) ?>" data-list-state-form><?= list_state_fields() ?></form>
+        <form id="stock-clear-search" method="post" action="<?= e(url('estoque/pedidos')) ?>" data-list-state-form><?= list_state_fields() ?></form>
     <?php endif; ?>
 
     <?php if ($result['items'] === []): ?>
@@ -29,7 +30,7 @@
         </ul>
         <?php
         $renderPagination = require __DIR__ . '/../partials/pagination.php';
-        $renderPagination((int) $result['page'], (int) $result['pages'], static fn (int $page): string => url('estoque?' . http_build_query([
+        $renderPagination((int) $result['page'], (int) $result['pages'], static fn (int $page): string => url('estoque/pedidos?' . http_build_query([
             'busca' => $search,
             'pagina' => $page,
         ])), 'Páginas dos pedidos no estoque');

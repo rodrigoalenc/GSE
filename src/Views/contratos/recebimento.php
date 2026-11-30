@@ -17,7 +17,7 @@
 <p>Você vai registrar o recebimento dos produtos abaixo. A quantidade disponível será atualizada nesta confirmação.</p>
 <div class="table-scroll"><table class="table stock-receipt-table"><thead><tr><th>Produto</th><th>Recebido agora</th><th>Disponível antes</th><th>Disponível depois</th></tr></thead><tbody>
 <?php foreach ($preview['rows'] as $row): $item=$row['item']; ?>
-<tr><td data-label="Produto"><?= e($item['nome_produto']) ?><?= $item['marca']!=='' ? ' — '.e($item['marca']) : '' ?></td><td data-label="Recebido agora"><?= (int)$row['quantity'] ?> <?= e($item['unidade']) ?></td><td data-label="Disponível antes"><?= (int)$item['saldo'] ?> <?= e($item['unidade']) ?></td><td data-label="Disponível depois"><?= (int)$row['after'] ?> <?= e($item['unidade']) ?></td></tr>
+<tr><td data-label="Produto"><?= e($item['nome_produto']) ?><?= $item['marca']!=='' ? ' — '.e($item['marca']) : '' ?></td><td data-label="Recebido agora"><?= (int)$row['quantity'] ?> <?= e($item['unidade']) ?></td><td data-label="Disponível antes"><?= (int)$row['before'] ?> <?= e($item['unidade']) ?></td><td data-label="Disponível depois"><?= (int)$row['after'] ?> <?= e($item['unidade']) ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <p>Confirme somente o que chegou agora. Produtos recebidos anteriormente já estão incluídos na quantidade disponível.</p>
@@ -39,7 +39,7 @@
     <?php else: ?>Solicite a confirmação ao administrador.<?php endif; ?>
 <?php elseif ($uncertain): ?>Quantidade anterior precisa de conferência.<br><?php if ($isAdmin): ?><a href="<?= e(url('contrato/detalhes/'.$record['id'].'#old-opening-'.$itemId)) ?>" data-open-details>Registrar contagem atual</a><?php else: ?>Solicite a conferência ao administrador.<?php endif; ?>
 <?php else: ?><?= (int)$item['saldo'] ?> <?= e($item['unidade']) ?><?php endif; ?>
-</td><td data-label="Recebido agora"><label for="received-<?= $itemId ?>">Quantidade em <?= e($item['unidade']) ?></label><input id="received-<?= $itemId ?>" name="quantidades[<?= $itemId ?>]" type="number" min="0" max="1000000000" step="1" required value="<?= e($quantities[$itemId] ?? '0') ?>"><input type="hidden" name="revisoes[<?= $itemId ?>]" value="<?= e($revisions[$itemId]) ?>"><?php if ($pending || $uncertain): ?><small>Deixe zero até confirmar a quantidade inicial.</small><?php endif; ?></td></tr>
+</td><td data-label="Recebido agora"><label for="received-<?= $itemId ?>">Quantidade em <?= e($item['unidade']) ?></label><input id="received-<?= $itemId ?>" name="quantidades[<?= $itemId ?>]" type="number" min="0" max="1000000000" step="1" required value="<?= e($quantities[$itemId] ?? '0') ?>"><input type="hidden" name="revisoes[<?= $itemId ?>]" value="<?= e($revisions[$itemId]) ?>"><?php if ($item['catalogo_id'] !== null): ?><input type="hidden" name="catalogo_revisoes[<?= $itemId ?>]" value="<?= (int)$item['catalogo_revisao'] ?>"><?php endif; ?><?php if ($pending || $uncertain): ?><small>Deixe zero até confirmar a quantidade inicial.</small><?php endif; ?></td></tr>
 <?php endforeach; ?>
 </tbody></table></div>
 <div class="contract-inline-actions"><button class="btn-primary">Revisar recebimento</button><a class="btn-secondary" href="<?= e(url($back)) ?>">Cancelar</a></div>

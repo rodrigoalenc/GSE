@@ -255,49 +255,78 @@ try {
     check(await ids(), [], 'Clear selection');
 
     await viewport(1366,768);
+    await go('/estoque','a[href$="/estoque/cadastrar"]');
+    await page.click('a[href$="/estoque/cadastrar"]');
+    await page.until(`location.pathname === '/estoque/cadastrar' && document.querySelector('[name="fornecedor"]') !== null`);
+    await page.evaluate(`document.querySelector('[name="fornecedor"]').selectedIndex = 1`);
+    await fill('input[name="nome"]','Produto removido');
+    await page.click('.stock-action-form button[type="submit"]');
+    await page.until(`location.pathname.startsWith('/estoque/fornecedor/') && document.body.textContent.includes('Produto removido')`);
+    const supplierId = await page.evaluate('location.pathname.split("/").pop()');
+    await viewport(390,844);
+    await page.until('matchMedia("(max-width: 700px)").matches');
+    await noOverflow();
+    await shot('estoque-fornecedor-390');
+    await viewport(1366,768);
+    await page.until('matchMedia("(min-width: 960px)").matches');
     await go('/contrato/criar', '[data-contract-builder]');
     const builderSheet = index => `[data-contract-sheets] > [data-contract-sheet]:nth-child(${index+1})`;
     const builderProduct = (sheet,index) => `${builderSheet(sheet)} [data-contract-products] > [data-contract-product]:nth-child(${index+1})`;
     const fillProduct = async (selector,name,unit) => {
-        for (const [field,value] of [['nome',name],['quantidade','1'],['preco','2,00']]) await fill(`${selector} input[name$="[${field}]"]`,value);
-        await page.click(`${selector} select`);
-        for (const key of ['Home',...Array(unit==='Litros'?2:unit==='K'?1:0).fill('ArrowDown'),'Enter']) {
-            const keyCode={Home:36,ArrowDown:40,Enter:13}[key];
-            await page.command('Input.dispatchKeyEvent', {type:'keyDown',key,code:key,windowsVirtualKeyCode:keyCode});
-            await page.command('Input.dispatchKeyEvent', {type:'keyUp',key,code:key,windowsVirtualKeyCode:keyCode});
-        }
-        await page.until(`document.querySelector(${JSON.stringify(selector+' select')}).value===${JSON.stringify(unit)}`);
+        for (const [field,value] of [['quantidade','1'],['preco','2,00']]) await fill(`${selector} input[name$="[${field}]"]`,value);
+        return page.evaluate(`(() => {
+            const select = document.querySelector(${JSON.stringify(selector+' select')});
+            const option = [...select.options].find(option => option.dataset.name === ${JSON.stringify(name)} && option.dataset.unit === ${JSON.stringify(unit)});
+            select.value = option.value;
+            select.dispatchEvent(new Event('input',{bubbles:true}));
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+            return option.value;
+        })()`);
     };
     await fill('#titulo','Pedido criado no navegador');
     await fill('#valor','1000,00');
+    await page.evaluate(`(() => {
+        const supplier = document.getElementById('fornecedor');
+        supplier.value = ${JSON.stringify(supplierId)};
+        supplier.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
     await page.click('[data-pedido-next]');
     check(await page.evaluate(`document.querySelector('[data-pedido-step="1"]').hidden`),false,'Authenticated order opens the product step after its data');
     await fillProduct(builderProduct(0,0),'Produto removido','UN');
     await page.click(`${builderSheet(0)} [data-add-product]`);
-    await fillProduct(builderProduct(0,1),'Nota removida','K');
+    const removedNoteCatalog = await fillProduct(builderProduct(0,1),'Nota removida','K');
     await page.click('[data-add-sheet]');
-    check(await page.evaluate(`document.querySelector('${builderProduct(1,0)} select').value`), 'UN', 'Authenticated cloned note resets the product unit');
-    await fillProduct(builderProduct(1,0),'Produto em litros','Litros');
+    check(await page.evaluate(`document.querySelector('${builderProduct(1,0)} select').value`), '', 'Authenticated cloned note resets the selected product');
+    const litersCatalog = await fillProduct(builderProduct(1,0),'Produto em litros','Litros');
     await page.click('[data-add-sheet]');
-    await fillProduct(builderProduct(2,0),'Produto em unidades','UN');
+    const unitsCatalog = await fillProduct(builderProduct(2,0),'Produto em unidades','UN');
     await page.click(`${builderProduct(0,0)} [data-remove-product]`);
-    check(await page.evaluate(`document.querySelector('${builderProduct(0,0)} select').value`), 'K', 'Authenticated product removal preserves the surviving unit');
+    check(await page.evaluate(`document.querySelector('${builderProduct(0,0)} select').value`), removedNoteCatalog, 'Authenticated product removal preserves the surviving product');
     await page.click(`${builderSheet(0)} [data-remove-sheet]`);
-    check(await page.evaluate(`document.querySelector('${builderProduct(0,0)} select').value`), 'Litros', 'Authenticated note removal preserves the surviving unit');
+    check(await page.evaluate(`document.querySelector('${builderProduct(0,0)} select').value`), litersCatalog, 'Authenticated note removal preserves the surviving product');
     await page.click('[data-add-sheet]');
-    await fillProduct(builderProduct(2,0),'Produto em quilos','K');
+    const kilosCatalog = await fillProduct(builderProduct(2,0),'Produto em quilos','K');
     const submittedEntries = await page.evaluate(`[...new FormData(document.querySelector('[data-contract-builder]').closest('form'))]`);
     check(new Set(submittedEntries.map(([name])=>name)).size, submittedEntries.length, 'Authenticated creation sends unique field names');
-    check(submittedEntries.filter(([name])=>/\[(nome|unidade)\]$/.test(name)), [
-        ['folhas[0][produtos][0][nome]','Produto em litros'],['folhas[0][produtos][0][unidade]','Litros'],
-        ['folhas[1][produtos][0][nome]','Produto em unidades'],['folhas[1][produtos][0][unidade]','UN'],
-        ['folhas[2][produtos][0][nome]','Produto em quilos'],['folhas[2][produtos][0][unidade]','K'],
+    check(submittedEntries.filter(([name])=>name.endsWith('[catalogo]')), [
+        ['folhas[0][produtos][0][catalogo]',litersCatalog],
+        ['folhas[1][produtos][0][catalogo]',unitsCatalog],
+        ['folhas[2][produtos][0][catalogo]',kilosCatalog],
     ], 'Authenticated creation reindexes removed notes and products before submission');
     await page.click('[data-pedido-next]');
     check(await page.evaluate(`document.querySelector('[data-pedido-step="2"]').hidden`),false,'Authenticated order offers a final review before saving');
     await page.click('[data-contract-create-submit]');
     await page.until(`location.pathname==='/contrato/detalhes/2' && document.querySelectorAll('[role="tabpanel"]').length===3`);
     check(await page.evaluate(`[...document.querySelectorAll('[role="tabpanel"] .contract-unit-badge')].map(unit=>unit.textContent.trim())`), ['Litros','UN','K'], 'Authenticated PHP creation persists the three submitted product units');
+    const receiveLink = await page.evaluate(`document.querySelector('[role="tabpanel"]:not([hidden]) a[href*="/contrato/recebimento/"]').href`);
+    await page.navigate(receiveLink);
+    await page.until(`location.href === ${JSON.stringify(receiveLink)} && document.querySelector('#note-receipt-form') !== null`);
+    await page.click('#note-receipt-form button.btn-primary');
+    await page.until(`document.querySelector('#confirm-note-receipt') !== null`);
+    await page.click('#confirm-note-receipt [value="confirmar"]');
+    await page.until(`location.pathname === '/contrato/detalhes/2' && document.body.textContent.includes('Recebimento registrado')`);
+    await go('/estoque/produto/'+litersCatalog,'#catalog-history-title');
+    check(await page.evaluate(`document.querySelector('#historico a[href*="/contrato/detalhes/2#folha-"]')?.textContent.includes('Nota 1')`),true,'Receiving records the source note in the product history');
     await shot('contrato-cadastro-tres-notas-1366');
     await go('/certidao/configurar', '.cert-config-item');
     await page.click('.cert-config-item > summary');

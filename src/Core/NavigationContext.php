@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 final class NavigationContext
 {
-    private const LISTS = ['aluno', 'dva', 'passivo', 'contrato', 'certidao', 'estoque', 'turma', 'usuario', 'relatorio'];
+    private const LISTS = ['aluno', 'dva', 'passivo', 'contrato', 'certidao', 'estoque', 'estoque/pedidos', 'turma', 'usuario', 'relatorio'];
 
     public static function route(string $path): ?string
     {
-        $last = basename(rtrim($path, '/'));
+        $path = rtrim($path, '/');
+        if (str_ends_with('/'.$path, '/estoque/pedidos')) { return 'estoque/pedidos'; }
+        $last = basename($path);
         return in_array($last, self::LISTS, true) ? $last : null;
     }
 

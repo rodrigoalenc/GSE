@@ -148,7 +148,7 @@
 .contract-note-panel details input, .contract-note-panel details select, .contract-note-panel details textarea { padding: 10px 12px; color: #495057; border: 1px solid var(--border-color); border-radius: 6px; font-size: .95rem; }
 .contract-form-panel>form>div.mb-3 label { margin-bottom: 5px; color: #333; font-size: .9rem; font-weight: 600; }
 .contract-form-panel>form>div.mb-3 input, .contract-form-panel>form>div.mb-3 select, .contract-form-panel .form-control { padding: 10px 12px; border-color: var(--border-color); border-radius: 6px; color: #495057; font-size: .95rem; }
-.contract-form-panel .modulo5-builder-product { grid-template-columns: 2fr 1.2fr .8fr .8fr 1fr auto; align-items: end; gap: 10px; padding: 15px; margin-bottom: 10px; border-color: #dde5ee; border-radius: 12px; box-shadow: 0 10px 24px rgba(15,23,42,.04); }
+.contract-form-panel .modulo5-builder-product { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 15px; margin-bottom: 10px; border-color: #dde5ee; border-radius: 12px; box-shadow: 0 10px 24px rgba(15,23,42,.04); }
 .contract-form-panel .modulo5-budget { background: linear-gradient(180deg,#fff,#f8fbff); border: 1px solid #dbe6f2; border-radius: 16px; padding: 22px; box-shadow: 0 16px 32px rgba(15,23,42,.05); }
 .contract-form-panel [data-remove-product] { max-width: 115px; }
 .contract-form-panel>form>.btn { margin-top: 20px; }

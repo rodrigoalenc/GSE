@@ -34,7 +34,7 @@ final class CoreSecurityTest extends TestCase
         $match = $reflection->getMethod('match');
         $match->setAccessible(true);
 
-        $this->assertCount(144, $routes);
+        $this->assertCount(151, $routes);
         $this->assertEmpty(array_filter($routes, static fn (array $route): bool => str_starts_with($route['pattern'], 'passivo/ferramentas')));
         $routeKeys = array_map(static fn (array $route): string => $route['method'] . ' ' . $route['pattern'], $routes);
         $this->assertCount(count($routes), array_unique($routeKeys), 'Cada método/caminho deve ter uma única autorização.');
@@ -92,6 +92,8 @@ final class CoreSecurityTest extends TestCase
         $this->assertTrue($stockReview[0]['auth']);
         foreach ([
             'estoque/pedido/{id}' => ['GET'],
+            'estoque/fornecedor/{id}' => ['GET'],
+            'estoque/produto/{id}' => ['GET', 'POST'],
             'estoque/iniciar/{id}' => ['GET', 'POST'],
             'estoque/receber/{id}' => ['GET', 'POST'],
             'estoque/consumir/{id}' => ['GET', 'POST'],
@@ -107,6 +109,11 @@ final class CoreSecurityTest extends TestCase
             }
             $this->assertSame(['id'=>'42'],$match->invoke($router,$path,str_replace('{id}','42',$path)));
             $this->assertNull($match->invoke($router,$path,str_replace('{id}','invalid',$path)));
+        }
+        foreach (['estoque/pedidos','estoque/cadastrar'] as $path) {
+            $stockRoutes = array_values(array_filter($routes,static fn(array $route): bool => $route['pattern'] === $path));
+            $this->assertSame(['GET','POST'],array_column($stockRoutes,'method'));
+            $this->assertSame([true,true],array_column($stockRoutes,'auth'));
         }
         $unarchive = array_values(array_filter($routes, static fn (array $route): bool => $route['pattern'] === 'certidao/desarquivar/{id}'));
         $this->assertCount(1, $unarchive);

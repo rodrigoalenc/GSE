@@ -23,6 +23,8 @@ $certHeaderClass = $certActive ? match (true) {
 } : '';
 $contractActive = str_starts_with($currentPath, 'contrato');
 $stockActive = str_starts_with($currentPath, 'estoque');
+$stockList = $currentPath === 'estoque/pedidos' || preg_match('~^estoque/(pedido|iniciar|receber|consumir|alertas)/~', $currentPath)
+    ? 'estoque/pedidos' : 'estoque';
 $reportActive = str_starts_with($currentPath, 'relatorio');
 $classesActive = str_starts_with($currentPath, 'turma');
 $mustChangePassword = (bool) ($_SESSION['must_change_password'] ?? false);
@@ -167,8 +169,8 @@ $userInitials = mb_strtoupper(mb_substr($nameParts[0], 0, 1) . (count($nameParts
         </div>
         <header class="page-header <?= e($certHeaderClass) ?>">
             <div class="page-heading"><p class="page-breadcrumb"><?= $usersActive || $auditActive || $backupActive || $classesActive ? 'Administração' : 'Secretaria' ?><span>/</span><?php if ($usersActive && $currentPath !== 'usuario'): ?><a href="<?= e(url('usuario')) ?>">Usuários</a><span>/</span><?php elseif ($studentsActive && $currentPath !== 'aluno'): ?><a href="<?= e(url('aluno')) ?>">Alunos</a><span>/</span><?php endif; ?><?= e($pageHeading) ?></p><h1><?= gse_icon($pageIcon) ?><?= e($pageHeading) ?></h1></div>
-            <?php $contextList = $studentsActive ? 'aluno' : ($passiveActive ? 'passivo' : ($contractActive ? 'contrato' : ($stockActive ? 'estoque' : ($certActive ? 'certidao' : ($usersActive ? 'usuario' : ($classesActive ? 'turma' : null)))))); ?>
-            <?php if ($contextList !== null && $currentPath !== $contextList): ?><a class="context-return" href="<?= e(url(NavigationContext::back($contextList))) ?>">Voltar à lista com os filtros</a><?php endif; ?>
+            <?php $contextList = $studentsActive ? 'aluno' : ($passiveActive ? 'passivo' : ($contractActive ? 'contrato' : ($stockActive ? $stockList : ($certActive ? 'certidao' : ($usersActive ? 'usuario' : ($classesActive ? 'turma' : null)))))); ?>
+            <?php if ($contextList !== null && $currentPath !== $contextList): ?><a class="context-return" href="<?= e(url(NavigationContext::back($contextList))) ?>"><?= str_starts_with($currentPath,'estoque/fornecedor/') ? 'Voltar aos fornecedores' : 'Voltar à lista com os filtros' ?></a><?php endif; ?>
             <?php if (isset($headerMeta) || $dashboardActive || $currentPath === 'passivo'): ?>
             <div class="header-meta">
                 <?= e((string) ($headerMeta ?? ($currentPath === 'passivo' ? '' : 'Data: ') . UiPresentation::localNow()->format('d/m/Y'))) ?>

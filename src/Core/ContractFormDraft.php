@@ -8,7 +8,7 @@ final class ContractFormDraft
     private const LIMIT = 12;
     private const TTL = 1800;
     private const FIELDS = [
-        'adicionar-produto' => ['nome'=>150,'marca'=>100,'unidade'=>30,'quantidade'=>32,'preco'=>32],
+        'adicionar-produto' => ['catalogo'=>20,'nome'=>150,'marca'=>100,'unidade'=>30,'quantidade'=>32,'preco'=>32],
         'editar-produto' => ['nome'=>150,'marca'=>100,'unidade'=>30,'quantidade'=>32,'preco'=>32],
         'observacao' => ['observacao'=>2000],
         'nova-folha' => ['observacao'=>2000],
