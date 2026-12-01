@@ -11,7 +11,7 @@
     <?php else: ?>
         <div class="table-scroll">
             <table class="table stock-table" aria-labelledby="supplier-products-title">
-                <thead><tr><th scope="col">Produto</th><th scope="col">Disponível agora</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+                <thead><tr><th scope="col">Produto</th><th scope="col">Preço unitário</th><th scope="col">Disponível agora</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
                 <tbody>
                 <?php foreach ($products as $product):
                     $id = (int)$product['id'];
@@ -23,6 +23,7 @@
                         <td data-label="Produto"><a href="<?= e($path) ?>"><strong><?= e($product['nome']) ?></strong></a>
                             <?php if ($product['marca'] !== ''): ?><small class="stock-product-source"><?= e($product['marca']) ?></small><?php endif; ?>
                         </td>
+                        <td data-label="Preço unitário"><?= $product['preco_centavos'] === null ? 'Não informado' : e(Contrato::money((int)$product['preco_centavos'])) ?></td>
                         <td data-label="Disponível agora"><strong><?= $balance ?> <?= e($product['unidade']) ?></strong></td>
                         <td data-label="Situação"><span class="stock-status<?= $low ? ' stock-status-low' : '' ?>"><?= $balance === 0 ? 'Sem estoque' : ($low ? 'Estoque baixo' : 'Normal') ?></span></td>
                         <td data-label="Ações"><div class="stock-row-actions">

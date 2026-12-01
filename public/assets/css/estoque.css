@@ -38,6 +38,25 @@
 .stock-action-form details summary { cursor: pointer; }
 .stock-action-form>.btn { justify-self: start; }
 .stock-form-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.stock-registration { max-width: 1040px; }
+.stock-registration-products { display: grid; gap: 16px; }
+.stock-registration-product {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 12px 16px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+.stock-registration-product legend { padding: 0 6px; font-weight: 700; }
+.stock-registration-fields { display: grid; grid-template-columns: 2fr 1.5fr 1.35fr 1fr; gap: 12px; }
+.stock-registration-fields label { min-width: 0; max-width: none; align-content: start; }
+.stock-registration-product > .btn { margin-top: 12px; }
+@media (max-width: 1100px) {
+    .stock-registration-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+    .stock-registration-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .stock-search { width: min(100%, 360px); }
 .stock-catalog-action { border-top: 1px solid var(--border-color); padding: 12px 0; }
 .stock-catalog-action summary { cursor: pointer; font-weight: 600; color: var(--primary-color); }

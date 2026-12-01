@@ -257,11 +257,26 @@ try {
     await viewport(1366,768);
     await go('/estoque','a[href$="/estoque/cadastrar"]');
     await page.click('a[href$="/estoque/cadastrar"]');
-    await page.until(`location.pathname === '/estoque/cadastrar' && document.querySelector('[name="fornecedor"]') !== null`);
+    await page.until(`location.pathname === '/estoque/cadastrar' && document.querySelector('[data-stock-add]')?.hidden === false`);
     await page.evaluate(`document.querySelector('[name="fornecedor"]').selectedIndex = 1`);
-    await fill('input[name="nome"]','Produto removido');
+    const registrationField = (index, field) => `input[name="produtos[${index}][${field}]"]`;
+    await fill(registrationField(0,'nome'),'Produto removido');
+    await fill(registrationField(0,'preco'),'12,50');
+    await viewport(390,844);
+    await page.until('matchMedia("(max-width: 520px)").matches');
+    await page.click('[data-stock-add]');
+    await page.click('[data-stock-add]');
+    check(await page.evaluate('document.activeElement.name'), 'produtos[2][nome]', 'Adding a product focuses its name');
+    await page.command('Input.insertText', {text:'Produto cadastrado em lote'});
+    await fill(registrationField(2,'preco'),'3,40');
+    await page.click('[aria-label="Remover produto 2"]');
+    check(await page.evaluate(`document.querySelector('input[name="produtos[1][nome]"]').value`),
+        'Produto cadastrado em lote', 'Removing a row preserves and renumbers the following product');
+    await noOverflow();
+    await shot('estoque-cadastro-lote-390');
     await page.click('.stock-action-form button[type="submit"]');
-    await page.until(`location.pathname.startsWith('/estoque/fornecedor/') && document.body.textContent.includes('Produto removido')`);
+    await page.until(`location.pathname.startsWith('/estoque/fornecedor/') && document.body.textContent.includes('Produto removido')
+        && document.body.textContent.includes('Produto cadastrado em lote') && document.body.textContent.includes('R$ 3,40')`);
     const supplierId = await page.evaluate('location.pathname.split("/").pop()');
     await viewport(390,844);
     await page.until('matchMedia("(max-width: 700px)").matches');

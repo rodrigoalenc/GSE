@@ -195,6 +195,7 @@ $userInitials = mb_strtoupper(mb_substr($nameParts[0], 0, 1) . (count($nameParts
 <script src="<?= e(url('assets/js/app.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/app.js'), 0, 12))) ?>"></script>
 <script src="<?= e(url('assets/js/usabilidade.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/usabilidade.js'), 0, 12))) ?>"></script>
 <?php if ($currentPath === 'agenda/importar'): ?><script src="<?= e(url('assets/js/agenda-importacao.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/agenda-importacao.js'), 0, 12))) ?>"></script><?php endif; ?>
+<?php if ($currentPath === 'estoque/cadastrar'): ?><script src="<?= e(url('assets/js/estoque-cadastro.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/estoque-cadastro.js'), 0, 12))) ?>"></script><?php endif; ?>
 <?php if ($etiquetaActive): ?><script src="<?= e(url('assets/js/etiquetas.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/etiquetas.js'), 0, 12))) ?>"></script><?php endif; ?>
 <?php if ($currentPath === 'aluno'): ?><script src="<?= e(url('assets/js/alunos-preview.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/alunos-preview.js'), 0, 12))) ?>"></script><?php endif; ?>
 <script src="<?= e(url('assets/js/list-state.js?v=' . substr((string) hash_file('sha256', ROOT_PATH . '/public/assets/js/list-state.js'), 0, 12))) ?>"></script>

@@ -27,7 +27,7 @@ final class AgendaMigrationTest extends TestCase
         DatabaseInitializer::initialize($pdo);
         DatabaseInitializer::initialize($pdo);
 
-        $this->assertSame(27, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(28, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
         $this->assertSame(['Aviso existente', 1, null, null, 0], $pdo->query(
             'SELECT titulo,revisao,tipo,excluido_em,repetir_mensal FROM agenda_avisos WHERE id=7'
         )->fetch(PDO::FETCH_NUM));

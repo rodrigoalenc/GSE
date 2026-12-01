@@ -12,24 +12,44 @@ $catalogCreateUrl = $baseUrl.'/estoque/cadastrar';
 $catalogForm = request('GET',$catalogCreateUrl.'?fornecedor='.$catalogSupplier,$cookieEmployee);
 $catalogFields = [
     '_csrf_token'=>csrf($catalogForm['body']), 'chave'=>hiddenValue($catalogForm['body'],'chave',32),
-    'fornecedor'=>(string)$catalogSupplier,'nome'=>'Detergente de teste','marca'=>'Limpeza & Cia','unidade'=>'Litros',
+    'fornecedor'=>(string)$catalogSupplier,
+    'produtos'=>[
+        ['nome'=>'Detergente de teste','marca'=>'Limpeza & Cia','unidade'=>'Litros','preco'=>'1.234,56'],
+        ['nome'=>'Esponja de teste','marca'=>'','unidade'=>'UN','preco'=>'2,50'],
+    ],
 ];
 checkHttp(request('POST',$catalogCreateUrl,$cookieEmployee,array_replace($catalogFields,['_csrf_token'=>'inválido']))['status'] === 419,
     'Catálogo: cadastro exige CSRF');
 checkHttp(request('GET',$catalogCreateUrl,$cookieGuest)['status'] === 302,'Catálogo: cadastro exige autenticação');
+$invalidBatch = $catalogFields;
+$invalidBatch['produtos'][1]['preco'] = '';
+$invalidBatchResponse = request('POST',$catalogCreateUrl,$cookieEmployee,$invalidBatch);
+$catalogRows = static fn(): array => $catalogDb->query('SELECT * FROM estoque_catalogo WHERE fornecedor_id='.$catalogSupplier.' ORDER BY id')->fetchAll();
+checkHttp($catalogRows() === [] && str_contains($invalidBatchResponse['body'],'Produto 2')
+    && str_contains($invalidBatchResponse['body'],'value="1.234,56"') && str_contains($invalidBatchResponse['body'],'Esponja de teste'),
+    'Catálogo: preço obrigatório por produto e formulário preservado quando o lote é inválido');
 $catalogCreated = request('POST',$catalogCreateUrl,$cookieEmployee,$catalogFields);
 $catalogReplay = request('POST',$catalogCreateUrl,$cookieEmployee,$catalogFields);
-$catalogProduct = (int)$catalogDb->query('SELECT id FROM estoque_catalogo WHERE fornecedor_id='.$catalogSupplier)->fetchColumn();
+$savedBatch = $catalogRows();
+$catalogProduct = (int)($savedBatch[0]['id'] ?? 0);
 $catalogSupplierUrl = $baseUrl.'/estoque/fornecedor/'.$catalogSupplier;
 checkHttp($catalogProduct > 0 && $catalogCreated['status'] === 302
-    && ($catalogReplay['headers']['location'] ?? null) === $catalogSupplierUrl.'#produto-'.$catalogProduct,
-    'Catálogo: cadastro associa produto ao fornecedor e reenvio navega ao mesmo registro');
+    && ($catalogReplay['headers']['location'] ?? null) === $catalogSupplierUrl.'#produto-'.$catalogProduct
+    && array_column($savedBatch,'preco_centavos') === [123456,250],
+    'Catálogo: lote associa produtos ao fornecedor, guarda preços em centavos e reenvio não duplica');
+$duplicateBatch = $catalogFields;
+$duplicateBatch['chave'] = bin2hex(random_bytes(16));
+$duplicateBatch['produtos'][0]['nome'] = 'Novo produto antes do duplicado';
+$duplicateResponse = request('POST',$catalogCreateUrl,$cookieEmployee,$duplicateBatch);
+checkHttp($catalogRows() === $savedBatch && str_contains($duplicateResponse['body'],'Produto 2')
+    && str_contains($duplicateResponse['body'],'mesmo nome'), 'Catálogo: duplicata no lote desfaz as inclusões anteriores');
 $catalogIndex = request('GET',$baseUrl.'/estoque',$cookieEmployee);
 checkHttp(str_contains($catalogIndex['body'],$catalogSupplierUrl) && !str_contains($catalogIndex['body'],'estoque/fornecedor/'.$emptySupplier)
     && str_contains($catalogIndex['body'],'estoque/pedidos'),'Catálogo: estoque lista fornecedores com produtos e mantém acesso ao estoque por pedido');
 $catalogSupplierPage = request('GET',$catalogSupplierUrl,$cookieEmployee);
 checkHttp($catalogSupplierPage['status'] === 200 && str_contains($catalogSupplierPage['body'],'Detergente de teste')
-    && !str_contains($catalogSupplierPage['body'],'Marca A'),'Catálogo: fornecedor exibe apenas seus próprios produtos');
+    && str_contains($catalogSupplierPage['body'],'R$ 1.234,56') && str_contains($catalogSupplierPage['body'],'R$ 2,50')
+    && !str_contains($catalogSupplierPage['body'],'Marca A'),'Catálogo: fornecedor exibe seus produtos com os preços unitários');
 
 $catalogOrderUrl = $baseUrl.'/contrato/criar';
 $catalogOrderForm = request('GET',$catalogOrderUrl,$cookieEmployee);

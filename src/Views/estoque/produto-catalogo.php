@@ -11,6 +11,7 @@ $revision = (int)$product['revisao'];
 <section class="relatorio stock-form-card" aria-labelledby="catalog-product-balance">
     <h2 id="catalog-product-balance">Disponível agora</h2>
     <p><strong><?= (int)$product['saldo'] ?> <?= e($product['unidade']) ?></strong></p>
+    <p>Preço unitário <strong><?= $product['preco_centavos'] === null ? 'Não informado' : e(Contrato::money((int)$product['preco_centavos'])) ?></strong></p>
     <p><?= e($product['fornecedor']) ?><?= $product['marca'] !== '' ? ' · '.e($product['marca']) : '' ?></p>
     <p>Registre as entradas em <strong>Registrar recebimento</strong>, na nota do pedido.</p>
     <?php if ($error !== ''): ?><p class="error-message" role="alert"><?= e($error) ?></p><?php endif; ?>

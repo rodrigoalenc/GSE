@@ -22,10 +22,12 @@ if (in_array($argv[1] ?? '', ['seed', 'seed-reports'], true)) {
     $orderSupplier = (new Certidao())->saveOption('fornecedor', null, 'Fornecedor fictício para edição', true, 1);
     if ($argv[1] === 'seed') {
         $catalog = new EstoqueCatalogo();
-        $catalog->create($orderSupplier,'Nota removida','','K',1,bin2hex(random_bytes(16)));
-        $catalog->create($orderSupplier,'Produto em litros','','Litros',1,bin2hex(random_bytes(16)));
-        $catalog->create($orderSupplier,'Produto em unidades','','UN',1,bin2hex(random_bytes(16)));
-        $catalog->create($orderSupplier,'Produto em quilos','','K',1,bin2hex(random_bytes(16)));
+        $catalog->createBatch($orderSupplier,[
+            ['nome'=>'Nota removida','marca'=>'','unidade'=>'K','preco'=>'2,00'],
+            ['nome'=>'Produto em litros','marca'=>'','unidade'=>'Litros','preco'=>'2,00'],
+            ['nome'=>'Produto em unidades','marca'=>'','unidade'=>'UN','preco'=>'2,00'],
+            ['nome'=>'Produto em quilos','marca'=>'','unidade'=>'K','preco'=>'2,00'],
+        ],1,bin2hex(random_bytes(16)));
     }
     test_insert_user($pdo, ['nome'=>'Funcionário fictício','email'=>'employee@example.test','senha'=>password_hash('Teste ficticio seguro 2026', PASSWORD_DEFAULT),'tipo'=>'funcionario']);
     $insert = $pdo->prepare('INSERT INTO alunos(nome_completo,nome_normalizado,data_nascimento,ativo) VALUES(?,?,?,?)');

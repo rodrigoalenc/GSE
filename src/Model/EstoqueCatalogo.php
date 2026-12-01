@@ -12,6 +12,8 @@ use src\Core\TextNormalizer;
 
 final class EstoqueCatalogo extends Model
 {
+    public const MAX_BATCH_PRODUCTS = 100;
+
     /** @return array{items:list<array<string,mixed>>,total:int,page:int,pages:int} */
     public function supplierPage(string $search, int $page): array
     {
@@ -91,32 +93,56 @@ final class EstoqueCatalogo extends Model
         return $product;
     }
 
-    public function create(int $supplierId, string $name, string $brand, string $unit, int $actor, string $key): int
+    /** @param list<array{nome:string,marca:string,unidade:string,preco:string}> $products */
+    public function createBatch(int $supplierId, array $products, int $actor, string $key): int
     {
-        if (!mb_check_encoding($name.$brand, 'UTF-8') || preg_match('/[\p{C}]/u', $name.$brand)) {
-            throw new DomainException('Nome ou marca inválidos.');
+        if ($products === [] || count($products) > self::MAX_BATCH_PRODUCTS) {
+            throw new DomainException('Informe de 1 a '.self::MAX_BATCH_PRODUCTS.' produtos por cadastro.');
         }
-        $name = TextNormalizer::displayName($name);
-        $brand = TextNormalizer::displayName($brand);
-        if (mb_strlen($name) < 2 || mb_strlen($name) > 150 || mb_strlen($brand) > 100
-            || !in_array($unit, ['UN','K','Litros'], true)) {
-            throw new DomainException('Informe um nome de 2 a 150 caracteres, marca de até 100 caracteres e uma unidade válida.');
+        $rows = [];
+        foreach ($products as $index => $product) {
+            $name = $product['nome'];
+            $brand = $product['marca'];
+            $unit = $product['unidade'];
+            $label = 'Produto '.($index + 1).'. ';
+            if (!mb_check_encoding($name.$brand, 'UTF-8') || preg_match('/[\p{C}]/u', $name.$brand)) {
+                throw new DomainException($label.'Nome ou marca inválidos.');
+            }
+            $name = TextNormalizer::displayName($name);
+            $brand = TextNormalizer::displayName($brand);
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 150 || mb_strlen($brand) > 100
+                || !in_array($unit, ['UN','K','Litros'], true)) {
+                throw new DomainException($label.'Informe um nome de 2 a 150 caracteres, marca de até 100 caracteres e uma unidade válida.');
+            }
+            $price = trim($product['preco']);
+            if ($price === '') {
+                throw new DomainException($label.'Informe o preço unitário.');
+            }
+            try {
+                $rows[] = [$name, $brand, $unit, Contrato::cents($price)];
+            } catch (DomainException $e) {
+                throw new DomainException($label.$e->getMessage(), 0, $e);
+            }
         }
-        return SqliteTransaction::immediate(self::getConexao(), function (PDO $pdo) use ($supplierId, $name, $brand, $unit, $actor, $key): int {
-            $id = RequestReceipt::run($pdo, $actor, 'stock.catalog_create', $key, [$supplierId,$name,$brand,$unit],
-                function () use ($pdo, $supplierId, $name, $brand, $unit, $actor): int {
+        return SqliteTransaction::immediate(self::getConexao(), function (PDO $pdo) use ($supplierId, $rows, $actor, $key): int {
+            $id = RequestReceipt::run($pdo, $actor, 'stock.catalog_create_batch', $key, [$supplierId,$rows],
+                function () use ($pdo, $supplierId, $rows, $actor): int {
                     if ((int)$this->supplier($supplierId)['ativo'] !== 1) {
                         throw new DomainException('Selecione um fornecedor ativo.');
                     }
-                    $query = $pdo->prepare('INSERT INTO estoque_catalogo(fornecedor_id,nome,marca,unidade,nome_normalizado,marca_normalizada)
-                        VALUES(?,?,?,?,?,?) ON CONFLICT(fornecedor_id,nome_normalizado,marca_normalizada,unidade) DO NOTHING');
-                    $query->execute([$supplierId,$name,$brand,$unit,TextNormalizer::comparisonKey($name),TextNormalizer::comparisonKey($brand)]);
-                    if ($query->rowCount() !== 1) {
-                        throw new DomainException('Este fornecedor já tem um produto com o mesmo nome, marca e unidade.');
+                    $query = $pdo->prepare('INSERT INTO estoque_catalogo(fornecedor_id,nome,marca,unidade,nome_normalizado,marca_normalizada,preco_centavos)
+                        VALUES(?,?,?,?,?,?,?) ON CONFLICT(fornecedor_id,nome_normalizado,marca_normalizada,unidade) DO NOTHING');
+                    $firstId = null;
+                    foreach ($rows as $index => [$name, $brand, $unit, $price]) {
+                        $query->execute([$supplierId,$name,$brand,$unit,TextNormalizer::comparisonKey($name),TextNormalizer::comparisonKey($brand),$price]);
+                        if ($query->rowCount() !== 1) {
+                            throw new DomainException('Produto '.($index + 1).'. Este fornecedor já tem um produto com o mesmo nome, marca e unidade.');
+                        }
+                        $id = (int)$pdo->lastInsertId();
+                        $firstId ??= $id;
+                        $this->audit($pdo, $id, $actor, 'catalog_created', 'Produto cadastrado no estoque.');
                     }
-                    $id = (int)$pdo->lastInsertId();
-                    $this->audit($pdo, $id, $actor, 'catalog_created', 'Produto cadastrado no estoque.');
-                    return $id;
+                    return $firstId;
                 });
             return (int)$id;
         });

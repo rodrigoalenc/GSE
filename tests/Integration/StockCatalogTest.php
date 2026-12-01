@@ -46,6 +46,23 @@ final class StockCatalogTest extends DatabaseTestCase
         self::assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll());
     }
 
+    public function testPriceMigrationPreservesCatalogProductsWithUnknownPrices(): void
+    {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+        $schema = file_get_contents(ROOT_PATH.'/database/schema.sql');
+        $migration = new ReflectionMethod(DatabaseInitializer::class, 'runMigration');
+        for ($version = 1; $version <= 27; $version++) { $migration->invoke(null, $pdo, $version, $schema); }
+        $pdo->exec("INSERT INTO lista_fornecedores(id,nome) VALUES(7,'Fornecedor anterior');
+            INSERT INTO estoque_catalogo(id,fornecedor_id,nome,unidade,nome_normalizado,marca_normalizada,saldo)
+            VALUES(21,7,'Papel','UN','papel','',6)");
+
+        DatabaseInitializer::initialize($pdo);
+        DatabaseInitializer::assertCurrent($pdo);
+
+        self::assertSame(['id'=>21,'fornecedor_id'=>7,'nome'=>'Papel','saldo'=>6,'preco_centavos'=>null],
+            $pdo->query('SELECT id,fornecedor_id,nome,saldo,preco_centavos FROM estoque_catalogo')->fetch(PDO::FETCH_ASSOC));
+    }
+
     public function testProductMustBelongToOrderSupplierAndIsSavedFromTheCatalog(): void
     {
         [$stock, $orders, $actor, $supplier, $other, $product] = $this->fixture();
@@ -146,7 +163,9 @@ final class StockCatalogTest extends DatabaseTestCase
         $actor = $this->insertUsuario();
         $this->pdo->exec("INSERT INTO lista_fornecedores (nome) VALUES ('Papelaria A'), ('Papelaria B')");
         $stock = new EstoqueCatalogo();
-        $product = $stock->create(1, 'Papel A4', 'Marca do catálogo', 'UN', $actor, str_repeat('e', 32));
+        $product = $stock->createBatch(1, [
+            ['nome'=>'Papel A4','marca'=>'Marca do catálogo','unidade'=>'UN','preco'=>'3,50'],
+        ], $actor, str_repeat('e', 32));
         return [$stock, new Contrato(), $actor, 1, 2, $product];
     }
 

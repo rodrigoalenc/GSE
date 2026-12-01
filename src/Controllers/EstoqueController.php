@@ -61,18 +61,45 @@ final class EstoqueController extends Controller
 
     public function cadastrar(): void
     {
-        $draft = ['nome'=>'', 'marca'=>'', 'unidade'=>'UN',
-            'fornecedor'=>(string)(filter_var($_GET['fornecedor'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) ?: '')];
+        $supplier = (string)(filter_var($_GET['fornecedor'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) ?: '');
+        $blankProduct = ['nome'=>'', 'marca'=>'', 'unidade'=>'UN', 'preco'=>''];
+        $products = [];
         $error = '';
         $key = bin2hex(random_bytes(16));
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             try {
-                foreach (array_keys($draft) as $field) { $draft[$field] = $this->field($field); }
                 $submittedKey = $this->field('chave');
                 if (preg_match('/^[a-f0-9]{32}$/D',$submittedKey) === 1) { $key = $submittedKey; }
-                $id = (new EstoqueCatalogo())->create(Contrato::integer($draft['fornecedor'],1),
-                    $draft['nome'],$draft['marca'],$draft['unidade'],(int)$_SESSION['usuario_id'],$submittedKey);
-                $this->redirectWithFlash('estoque/fornecedor/'.$draft['fornecedor'].'#produto-'.$id,'success','Produto cadastrado.');
+                $supplier = $this->field('fornecedor');
+                $submitted = $_POST['produtos'] ?? [];
+                if (!is_array($submitted) || count($submitted) > EstoqueCatalogo::MAX_BATCH_PRODUCTS) {
+                    throw new DomainException('Informe de 1 a '.EstoqueCatalogo::MAX_BATCH_PRODUCTS.' produtos por cadastro.');
+                }
+                $invalidRow = null;
+                foreach (array_values($submitted) as $index => $item) {
+                    if (!is_array($item)) {
+                        $invalidRow ??= $index + 1;
+                        $item = [];
+                    }
+                    $row = [];
+                    foreach (array_keys($blankProduct) as $field) {
+                        $value = $item[$field] ?? '';
+                        if (!is_string($value)) {
+                            $invalidRow ??= $index + 1;
+                            $value = '';
+                        }
+                        $row[$field] = $value;
+                    }
+                    $products[] = $row;
+                }
+                if ($invalidRow !== null) {
+                    throw new DomainException('Produto '.$invalidRow.'. Confira os campos informados.');
+                }
+                if ($supplier === '') { throw new DomainException('Selecione o fornecedor.'); }
+                $supplierId = Contrato::integer($supplier,1);
+                $id = (new EstoqueCatalogo())->createBatch($supplierId,$products,(int)$_SESSION['usuario_id'],$submittedKey);
+                $message = count($products) === 1 ? 'Produto cadastrado.' : count($products).' produtos cadastrados.';
+                $this->redirectWithFlash('estoque/fornecedor/'.$supplierId.'#produto-'.$id,'success',$message);
             } catch (DomainException $e) {
                 $error = $e->getMessage();
             } catch (PDOException $e) {
@@ -81,7 +108,8 @@ final class EstoqueController extends Controller
             }
         }
         $this->view('estoque/cadastrar', [
-            'title'=>'Cadastrar produto','draft'=>$draft,'error'=>$error,'key'=>$key,
+            'title'=>'Cadastrar produtos','supplierId'=>$supplier,'products'=>$products ?: [$blankProduct],
+            'blankProduct'=>$blankProduct,'error'=>$error,'key'=>$key,
             'suppliers'=>array_values(array_filter((new Contrato())->suppliers(),static fn(array $supplier): bool => (int)$supplier['ativo'] === 1)),
         ]);
     }
