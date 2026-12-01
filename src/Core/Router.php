@@ -62,6 +62,7 @@ final class Router
             $this->route('POST', 'contrato/conferir-abertura/{id}', 'ContratoController', 'conferirAbertura', true, true),
             $this->route('POST', 'contrato/movimentar/{id}', 'ContratoController', 'movimentar', true),
             $this->route('POST', 'contrato/excluir/{id}', 'ContratoController', 'excluir', true),
+            $this->route('POST', 'contrato/arquivo', 'ContratoController', 'arquivo', true),
             $this->route('POST', 'contrato/conciliar/{id}', 'ContratoController', 'conciliar', true, true),
             $this->route('GET', 'contrato/historico/{id}', 'ContratoController', 'historico', true),
             $this->route('GET', 'contrato/imprimir/{id}', 'ContratoController', 'imprimir', true),

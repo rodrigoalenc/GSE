@@ -118,7 +118,11 @@ final class ContratoController extends Controller
     {
         $search=is_string($_GET['busca'] ?? null) ? $_GET['busca'] : '';
         $page=filter_var($_GET['pagina'] ?? 1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) ?: 1;
-        $status=($_GET['situacao'] ?? 'ativos') === 'excluidos' ? 'excluidos' : 'ativos';
+        $status=match ($_GET['situacao'] ?? null) {
+            'arquivados' => 'arquivados',
+            'excluidos' => 'excluidos',
+            default => 'ativos',
+        };
         $model=$this->model();
         $result=$model->list($search,$page,$status);
         $certificateGroups=$model->expiredCertificateGroups();
@@ -131,6 +135,40 @@ final class ContratoController extends Controller
             }
         }
         $this->view('contratos/index',['title'=>'Gerenciar Pedidos','search'=>$search,'status'=>$status,'result'=>$result,'summary'=>$status==='ativos' ? $model->summary($search) : null,'canViewCertificates'=>AccessPolicy::allows('certificates.access'),'certificateWarnings'=>$warnings,'certificateGroups'=>$certificateGroups]);
+    }
+
+    public function arquivo(): void
+    {
+        $this->run('contrato', function (): array {
+            $archive = match ($this->field('acao')) {
+                'arquivar' => true,
+                'restaurar' => false,
+                default => throw new DomainException('Ação inválida para os pedidos selecionados.'),
+            };
+
+            $token = $this->field('_list_state_token');
+            if (ListState::restore('contrato', $token) !== null) {
+                ListState::queueRedirect('contrato', $token);
+            } elseif (!$archive) {
+                $state = ListState::create('contrato', ['situacao'=>'arquivados']);
+                ListState::queueRedirect('contrato', $state['token']);
+            }
+
+            $selection = $_POST['pedidos'] ?? null;
+            if (!is_array($selection) || $selection === [] || count($selection) > Contrato::LIST_PAGE_SIZE) {
+                throw new DomainException('Selecione de 1 a '.Contrato::LIST_PAGE_SIZE.' pedidos.');
+            }
+            $orders = [];
+            foreach ($selection as $id => $revision) {
+                $orders[Contrato::integer($id, 1)] = Contrato::integer($revision, 1);
+            }
+            $this->model()->setArchived($orders, $archive, $this->actor());
+
+            $count = count($orders);
+            return ['message'=>$count === 1
+                ? ($archive ? 'Pedido arquivado.' : 'Pedido restaurado.')
+                : $count.($archive ? ' pedidos arquivados.' : ' pedidos restaurados.')];
+        });
     }
 
     public function criar(): void

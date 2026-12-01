@@ -51,7 +51,9 @@ final class ContratoAditivoMigrationTest extends DatabaseTestCase
             } elseif ($table === 'pedidos') {
                 foreach ($after as &$row) {
                     $this->assertSame(0,(int)$row['usa_catalogo']);
-                    unset($row['usa_catalogo']);
+                    $this->assertNull($row['arquivado_em']);
+                    $this->assertNull($row['arquivado_por']);
+                    unset($row['usa_catalogo'], $row['arquivado_em'], $row['arquivado_por']);
                 }
                 unset($row);
             } elseif ($table === 'pedido_produtos') {
@@ -63,7 +65,7 @@ final class ContratoAditivoMigrationTest extends DatabaseTestCase
             }
             $this->assertSame($rows,$after,$table.' foi alterada na migração.');
         }
-        $this->assertSame(28,(int)$pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(29,(int)$pdo->query('PRAGMA user_version')->fetchColumn());
         $this->assertSame(1,(int)$pdo->query('SELECT COUNT(*) FROM schema_migrations WHERE version=18')->fetchColumn());
         $this->assertSame(90,(int)$pdo->query("SELECT seq FROM sqlite_sequence WHERE name='pedido_paginas'")->fetchColumn());
         $this->assertSame('ok',$pdo->query('PRAGMA integrity_check')->fetchColumn());

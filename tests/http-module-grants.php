@@ -5,6 +5,7 @@ declare(strict_types=1);
 $moduleGet = static fn (string $path): array => request('GET', $baseUrl . '/' . $path, $cookieEmployee);
 $moduleDashboard = $moduleGet('dashboard');
 checkHttp($moduleGet('contrato')['status'] === 403
+    && request('POST', $baseUrl . '/contrato/arquivo', $cookieEmployee)['status'] === 403
     && $moduleGet('estoque/pedido/1')['status'] === 403
     && $moduleGet('certidao/pdf/1')['status'] === 403
     && $moduleGet('formulario/rascunho?form=certidao/cadastrar')['status'] === 403
@@ -35,3 +36,6 @@ checkHttp($moduleSetGrants(['certificates.access'])['status'] === 302
     'Certidões pode ser concedida separadamente e a revogação vale na sessão atual');
 checkHttp($moduleSetGrants(['orders.access', 'certificates.access'])['status'] === 302,
     'Administrador concede as duas permissões para os fluxos autorizados da suíte');
+checkHttp(request('GET', $baseUrl . '/contrato/arquivo', $cookieEmployee)['status'] === 405
+    && request('POST', $baseUrl . '/contrato/arquivo', $cookieEmployee)['status'] === 419,
+    'Arquivamento de pedidos exige POST com CSRF válido');

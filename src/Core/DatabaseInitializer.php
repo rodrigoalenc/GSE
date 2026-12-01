@@ -15,7 +15,7 @@ require_once __DIR__ . '/BackupSnapshot.php';
 
 final class DatabaseInitializer
 {
-    private const LATEST_VERSION = 28;
+    private const LATEST_VERSION = 29;
 
     public static function latestVersion(): int
     {
@@ -167,8 +167,15 @@ final class DatabaseInitializer
             27 => self::migrateMonthlyAgendaNotices($pdo),
             28 => self::addColumnIfMissing($pdo, 'estoque_catalogo', 'preco_centavos',
                 'INTEGER CHECK (preco_centavos BETWEEN 0 AND 99999999999)'),
+            29 => self::migrateOrderArchive($pdo),
             default => throw new RuntimeException('Versao de migracao desconhecida.'),
         };
+    }
+
+    private static function migrateOrderArchive(PDO $pdo): void
+    {
+        self::addColumnIfMissing($pdo, 'pedidos', 'arquivado_em', 'TEXT');
+        self::addColumnIfMissing($pdo, 'pedidos', 'arquivado_por', 'INTEGER REFERENCES usuarios(id)');
     }
 
     private static function migrateMonthlyAgendaNotices(PDO $pdo): void

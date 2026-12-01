@@ -17,6 +17,7 @@ final class Contrato extends Model
 {
     public const MAX_SHEETS = 20;
     public const MAX_ITEMS = 100;
+    public const LIST_PAGE_SIZE = 20;
 
     private const STOCK_COLUMNS = "COALESCE(c.saldo,(SELECT SUM(m.quantidade) FROM estoque_movimentos m WHERE m.produto_id=i.id),0) AS saldo,
         c.revisao AS catalogo_revisao,
@@ -86,24 +87,32 @@ final class Contrato extends Model
     /** @return array{items:list<array<string,mixed>>,total:int,page:int,pages:int} */
     public function list(string $search = '', int $page = 1, string $status = 'ativos'): array
     {
-        if (!in_array($status, ['ativos', 'excluidos'], true)) { throw new DomainException('Filtro de pedidos inválido.'); }
+        $statusFilter = match ($status) {
+            'ativos' => 'p.excluido_em IS NULL AND p.arquivado_em IS NULL',
+            'arquivados' => 'p.excluido_em IS NULL AND p.arquivado_em IS NOT NULL',
+            'excluidos' => 'p.excluido_em IS NOT NULL',
+            default => throw new DomainException('Filtro de pedidos inválido.'),
+        };
         $page = max(1, $page);
         $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr(trim($search), 0, 100)) . '%';
-        $where = 'WHERE p.excluido_em IS ' . ($status === 'ativos' ? 'NULL' : 'NOT NULL') . ' AND p.titulo LIKE ? ESCAPE \'\\\'';
+        $where = 'WHERE ' . $statusFilter . ' AND p.titulo LIKE ? ESCAPE \'\\\'';
         $count = self::$pdo->prepare('SELECT COUNT(*) FROM pedidos p ' . $where);
         $count->execute([$term]);
         $total = (int) $count->fetchColumn();
-        $page = min($page, max(1, (int) ceil($total / 20)));
+        $pages = max(1, (int) ceil($total / self::LIST_PAGE_SIZE));
+        $page = min($page, $pages);
         $query = self::$pdo->prepare('SELECT p.*, f.nome AS fornecedor, gse_name(u.nome,u.id) AS excluido_por_nome, '
+            . 'gse_name(a.nome,a.id) AS arquivado_por_nome, '
             . '(SELECT COUNT(*) FROM pedido_paginas pg WHERE pg.id_pedido=p.id AND pg.excluido_em IS NULL) AS notas, '
             . '(SELECT COUNT(*) FROM pedido_paginas pg WHERE pg.id_pedido=p.id AND pg.excluido_em IS NULL AND pg.data_faturamento IS NOT NULL) AS notas_faturadas, '
             . '(SELECT MIN(pg.prazo_faturamento) FROM pedido_paginas pg WHERE pg.id_pedido=p.id AND pg.excluido_em IS NULL AND pg.data_faturamento IS NULL) AS proximo_prazo_faturamento '
             . 'FROM pedidos p LEFT JOIN lista_fornecedores f ON f.id=p.id_fornecedor '
-            . 'LEFT JOIN usuarios u ON u.id=p.excluido_por ' . $where . ' ORDER BY p.id DESC LIMIT 20 OFFSET ?');
+            . 'LEFT JOIN usuarios u ON u.id=p.excluido_por LEFT JOIN usuarios a ON a.id=p.arquivado_por '
+            . $where . ' ORDER BY p.id DESC LIMIT ' . self::LIST_PAGE_SIZE . ' OFFSET ?');
         $query->bindValue(1, $term);
-        $query->bindValue(2, ($page - 1) * 20, PDO::PARAM_INT);
+        $query->bindValue(2, ($page - 1) * self::LIST_PAGE_SIZE, PDO::PARAM_INT);
         $query->execute();
-        return ['items' => $query->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => max(1, (int) ceil($total / 20))];
+        return ['items' => $query->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages];
     }
 
     /** @return array<string,mixed> */
@@ -114,7 +123,7 @@ final class Contrato extends Model
             SUM(CASE WHEN p.valor_centavos IS NULL THEN 1 ELSE 0 END) AS valores_pendentes,
             COALESCE(SUM((SELECT COUNT(*) FROM pedido_paginas pg WHERE pg.id_pedido=p.id AND pg.excluido_em IS NULL)),0) AS notas,
             COALESCE(SUM((SELECT COUNT(*) FROM pedido_paginas pg WHERE pg.id_pedido=p.id AND pg.excluido_em IS NULL AND pg.data_faturamento IS NOT NULL)),0) AS faturadas
-            FROM pedidos p WHERE p.excluido_em IS NULL AND p.titulo LIKE ? ESCAPE '\\'");
+            FROM pedidos p WHERE p.excluido_em IS NULL AND p.arquivado_em IS NULL AND p.titulo LIKE ? ESCAPE '\\'");
         $query->execute([$term]);
         return $query->fetch();
     }
@@ -809,6 +818,29 @@ final class Contrato extends Model
                 $this->audit($pdo,'sheet_received','folha',$sheetId,$actor);
                 return $sheetId;
             });
+        });
+    }
+
+    /** @param array<int,int> $orders Order IDs mapped to the revisions shown to the user. */
+    public function setArchived(array $orders, bool $archive, int $actor): void
+    {
+        if ($orders === [] || count($orders) > self::LIST_PAGE_SIZE) {
+            throw new DomainException('Selecione de 1 a '.self::LIST_PAGE_SIZE.' pedidos.');
+        }
+        SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($orders,$archive,$actor): void {
+            $date = $archive ? gmdate('Y-m-d H:i:s') : null;
+            $archiveActor = $archive ? $actor : null;
+            $auditAction = $archive ? 'archived' : 'restored';
+            $currentState = $archive ? 'NULL' : 'NOT NULL';
+            $update = $pdo->prepare('UPDATE pedidos SET arquivado_em=?,arquivado_por=?,revisao=revisao+1
+                WHERE id=? AND revisao=? AND excluido_em IS NULL AND arquivado_em IS '.$currentState);
+            foreach ($orders as $id => $revision) {
+                $update->execute([$date,$archiveActor,$id,$revision]);
+                if ($update->rowCount() !== 1) {
+                    throw new DomainException('O pedido #'.$id.' mudou ou está indisponível. Confira a seleção e tente novamente.');
+                }
+                $this->audit($pdo,$auditAction,'contrato',$id,$actor);
+            }
         });
     }
 

@@ -10,6 +10,32 @@
     };
     window.GseMoney = Object.freeze({cents});
 
+    const initArchiveSelection = () => {
+        const form = document.querySelector('[data-order-archive-selection]');
+        if (!form) return;
+        const rows = [...form.querySelectorAll('[data-order-selection-id]')];
+        const mark = form.querySelector('[data-order-select-page]');
+        const clear = form.querySelector('[data-order-clear-selection]');
+        const count = form.querySelector('[data-order-selection-count]');
+        const submit = form.querySelector('[type="submit"]');
+        const update = () => {
+            const selected = rows.filter(row => row.checked).length;
+            count.textContent = selected === 1 ? '1 pedido selecionado' : `${selected} pedidos selecionados`;
+            submit.disabled = selected === 0;
+        };
+        const selectPage = (checked) => {
+            rows.forEach(row => { row.checked = checked; });
+            update();
+        };
+        mark.addEventListener('click', () => selectPage(true));
+        clear.addEventListener('click', () => selectPage(false));
+        form.addEventListener('change', update);
+        mark.hidden = clear.hidden = count.hidden = false;
+        update();
+    };
+    initArchiveSelection();
+    document.addEventListener('gse:list-state-restored', initArchiveSelection);
+
     document.querySelectorAll('[data-pedido-wizard]').forEach((form) => {
         const steps = [...form.querySelectorAll('[data-pedido-step]')];
         const progress = form.querySelector('[data-pedido-progress]');

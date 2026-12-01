@@ -34,7 +34,7 @@ final class CoreSecurityTest extends TestCase
         $match = $reflection->getMethod('match');
         $match->setAccessible(true);
 
-        $this->assertCount(151, $routes);
+        $this->assertCount(152, $routes);
         $this->assertEmpty(array_filter($routes, static fn (array $route): bool => str_starts_with($route['pattern'], 'passivo/ferramentas')));
         $routeKeys = array_map(static fn (array $route): string => $route['method'] . ' ' . $route['pattern'], $routes);
         $this->assertCount(count($routes), array_unique($routeKeys), 'Cada método/caminho deve ter uma única autorização.');
@@ -161,7 +161,7 @@ final class CoreSecurityTest extends TestCase
             $this->assertCount(1, $found);
             $this->assertTrue($found[0]['auth']);
         }
-        foreach (['contrato/conciliar/{id}' => true, 'contrato/movimentar/{id}' => false, 'contrato/excluir/{id}' => false] as $path => $adminOnly) {
+        foreach (['contrato/conciliar/{id}' => true, 'contrato/movimentar/{id}' => false, 'contrato/excluir/{id}' => false, 'contrato/arquivo' => false] as $path => $adminOnly) {
             $found = array_values(array_filter($routes, static fn (array $route): bool => $route['pattern'] === $path && $route['method'] === 'POST'));
             $this->assertCount(1, $found);
             $this->assertTrue($found[0]['auth']);

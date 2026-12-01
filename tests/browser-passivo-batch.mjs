@@ -343,6 +343,44 @@ try {
     await go('/estoque/produto/'+litersCatalog,'#catalog-history-title');
     check(await page.evaluate(`document.querySelector('#historico a[href*="/contrato/detalhes/2#folha-"]')?.textContent.includes('Nota 1')`),true,'Receiving records the source note in the product history');
     await shot('contrato-cadastro-tres-notas-1366');
+    await go('/contrato','[data-order-archive-selection]');
+    const archiveSubmit = '[data-order-archive-selection] button[type="submit"]';
+    const selectedOrders = () => page.evaluate(`[...document.querySelectorAll('[data-order-selection-id]:checked')].map(input => input.dataset.orderSelectionId)`);
+    check(await page.evaluate(`document.querySelector('${archiveSubmit}').disabled`), true, 'Order archive requires a selection');
+    await page.click('[data-order-select-page]');
+    check(await selectedOrders(), ['2','1'], 'Mark all selects both orders on the current page');
+    await page.click('[data-order-clear-selection]');
+    check(await selectedOrders(), [], 'Clear removes the selections');
+    await viewport(390,844);
+    await page.until('matchMedia("(max-width: 700px)").matches');
+    await noOverflow();
+    await page.click('[data-order-selection-id="1"]');
+    await page.click('[data-order-selection-id="2"]');
+    await shot('pedidos-arquivar-390');
+    await page.evaluate(`window.confirm = message => { window.archiveConfirmation = message; return false; }`);
+    await page.click(archiveSubmit);
+    check(await page.evaluate('window.archiveConfirmation'), 'Arquivar os pedidos selecionados?', 'Archiving asks for confirmation');
+    check(await selectedOrders(), ['2','1'], 'Cancel preserves the selected orders');
+    const archiveOrigin = await page.evaluate('performance.timeOrigin');
+    await page.evaluate('window.confirm = () => true');
+    await page.click(archiveSubmit);
+    await page.until(`performance.timeOrigin !== ${archiveOrigin} && location.pathname === '/contrato' && document.readyState === 'complete'
+        && document.body.textContent.includes('2 pedidos arquivados.')`);
+    check(await page.evaluate(`document.querySelector('[data-order-selection-id]') === null`), true, 'Archived orders leave the active list');
+    await page.evaluate(`document.querySelector('#situacao').value = 'arquivados'`);
+    await page.click('.contract-list-filters button');
+    await page.until(`document.querySelector('#contract-list-title')?.textContent === 'Pedidos Arquivados'
+        && document.querySelector('[data-order-select-page]')?.hidden === false`);
+    check(await page.evaluate(`location.search`), '', 'Archived filter keeps the list URL clean');
+    await page.click('[data-order-selection-id="2"]');
+    const restoreOrigin = await page.evaluate('performance.timeOrigin');
+    await page.evaluate('window.confirm = () => true');
+    await page.click(archiveSubmit);
+    await page.until(`performance.timeOrigin !== ${restoreOrigin} && document.readyState === 'complete'
+        && document.body.textContent.includes('Pedido restaurado.') && document.querySelector('#situacao')?.value === 'arquivados'`);
+    check(await page.evaluate(`[...document.querySelectorAll('[data-order-selection-id]')].map(input=>input.dataset.orderSelectionId)`),
+        ['1'], 'Restoring one order leaves the other archived');
+    await viewport(1366,768);
     await go('/certidao/configurar', '.cert-config-item');
     await page.click('.cert-config-item > summary');
     await page.until(`document.querySelector('dialog.cert-config-dialog')?.open`);

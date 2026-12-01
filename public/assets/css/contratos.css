@@ -15,6 +15,9 @@
 .contract-list-filters label { display:flex; flex-direction:column; gap:4px; color:#627691; font-size:.75rem; }
 .contract-list-filters input,.contract-list-filters select { min-height:38px; padding:7px 10px; border:1px solid #d1deed; border-radius:8px; }
 .contract-list-filters button { min-height:38px; }
+.contract-selection-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin-bottom:16px; }
+.contract-list-table .contract-selection-cell { text-align:center; }
+.contract-selection-cell input { width:20px; height:20px; vertical-align:middle; cursor:pointer; }
 .contract-list-table { width:100%; border-collapse:collapse; min-width:1050px; }
 .contract-list-table th { padding:15px; color:#607795; background:#f5f8fc; border-bottom:1px solid #d5e3f2; font-size:.77rem; letter-spacing:.07em; text-align:left; text-transform:uppercase; }
 .contract-list-table td { padding:15px; border-bottom:1px solid #e2ebf4; vertical-align:middle; }
