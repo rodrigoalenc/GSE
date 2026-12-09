@@ -37,13 +37,13 @@ abstract class DatabaseTestCase extends TestCase
         parent::tearDown();
     }
 
-    protected function insertTurma(string $nome = '1 Ano A'): int
+    protected function insertTurma(string $nome = '1 Ano A', ?int $anoLetivo = null): int
     {
         $displayName = \src\Core\TextNormalizer::displayName($nome);
         $stmt = $this->pdo->prepare(
-            'INSERT INTO turmas (nome_turma, nome_normalizado) VALUES (?, ?)'
+            'INSERT INTO turmas (nome_turma, nome_normalizado, ano_letivo) VALUES (?, ?, ?)'
         );
-        $stmt->execute([$displayName, \src\Core\TextNormalizer::comparisonKey($displayName)]);
+        $stmt->execute([$displayName, \src\Core\TextNormalizer::comparisonKey($displayName), $anoLetivo]);
 
         return (int) $this->pdo->lastInsertId();
     }

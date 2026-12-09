@@ -65,7 +65,8 @@ final class MovimentacaoAlunosController extends Controller
         $archiveStudents = $type === 'passivo' && $archiveClass > 0 ? $service->alunos($archiveClass) : [];
         $annualState = $service->estadoAnual($year);
         foreach ($classes as $item) {
-            if ($type === 'passivo' && (int)$item['id'] === $archiveClass && (int)$item['serie'] === 12 && !$annualState['concluida']) {
+            if ($type === 'passivo' && (int)$item['id'] === $archiveClass && (int)$item['serie'] === 12 && !$annualState['concluida']
+                && MovimentacaoAlunos::turmaDeOrigemAnual($item['ano_letivo'], $year)) {
                 $closure = $service->conferenciaTurma($year,$archiveClass);
                 $archiveStudents = $closure['alunos'];
             }
@@ -74,11 +75,9 @@ final class MovimentacaoAlunosController extends Controller
             'title' => 'Movimentar alunos', 'year' => $year, 'classes' => $classes,
             'state' => $annualState, 'series' => MovimentacaoAlunos::series(),
             'students' => $students, 'regressionToken' => $regressionToken,
-            'automaticDestinations' => array_column(array_map(fn(array $c): array => ['source'=>(int)$c['id'],'target'=>$service->destinoProgressao((int)$c['id'],$year)],$classes),'target','source'),
-            'savedDestinations' => $service->destinosSalvos(), 'seniorClosure' => $closure,
-            'allClasses' => $allClasses, 'bulkOptions' => $allClasses ? $service->opcoesTodas($year) : null,
+            'seniorClosure' => $closure, 'allClasses' => $allClasses,
+            'annualOptions' => $type === 'progressao' && !$annualState['concluida'] ? $service->opcoesTodas($year, true) : null,
             'bulkDraft' => $bulkDraft,
-            'annualCounts' => $service->contagensAnuais($year),
             'classId' => $class, 'search' => $search, 'type' => $type,
             'configure' => input_string($_GET['configurar'] ?? '') === '1',
             'preview' => $preview, 'previewToken' => $token,

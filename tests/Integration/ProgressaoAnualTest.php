@@ -9,13 +9,18 @@ final class ProgressaoAnualTest extends DatabaseTestCase
     private \MovimentacaoAlunos $service;
     private int $admin;
     private array $classes;
+    private array $destinations;
     protected function setUp(): void
     {
         parent::setUp();
         $this->service = new \MovimentacaoAlunos();
         $this->admin = $this->insertUsuario();
-        $this->classes = [$this->insertTurma('PRIMEIRO EXISTENTE'), $this->insertTurma('SEGUNDO EXISTENTE'), $this->insertTurma('TERCEIRO EXISTENTE')];
-        $this->assertTrue($this->service->definirSeries(array_combine($this->classes, ['10','11','12']), $this->admin));
+        $this->classes = [$this->insertTurma('PRIMEIRO EXISTENTE', 2026), $this->insertTurma('SEGUNDO EXISTENTE', 2026), $this->insertTurma('TERCEIRO EXISTENTE', 2026)];
+        $this->destinations = [1 => $this->insertTurma('SEGUNDO EXISTENTE', 2027), 2 => $this->insertTurma('TERCEIRO EXISTENTE', 2027)];
+        $this->assertTrue($this->service->definirSeries([
+            $this->classes[0] => '10', $this->classes[1] => '11', $this->classes[2] => '12',
+            $this->destinations[1] => '11', $this->destinations[2] => '12',
+        ], $this->admin));
     }
     private function close(array $selected): void
     {
@@ -29,6 +34,80 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertIsArray($plan);
         $this->assertIsArray($passive->arquivarAlunosLote($selected, $plan['caixa'], 'nova', $plan['fingerprint'], $this->admin, $closure));
     }
+
+    public function testCriaDestinoNoNovoAnoSomenteAoConfirmarProgressao(): void
+    {
+        $source = $this->insertTurma('1º Ano A - Ensino Fundamental - Matutino', 2026);
+        $oldTarget = $this->insertTurma('2º Ano A - Ensino Fundamental - Matutino', 2026);
+        $existing = $this->insertTurma('2º Ano B - Ensino Fundamental - Matutino', 2027);
+        $student = $this->insertAlunoComDva('Aluno de 2026', '2099-01-01', $source);
+        $alreadyEnrolled = $this->insertAlunoComDva('Aluno de 2027', '2099-01-01', $existing);
+        $before = $this->pdo->query('SELECT * FROM turmas ORDER BY id')->fetchAll();
+
+        foreach ([false, true] as $bulk) {
+            $plan = $this->service->previewAnual([], 2027, [], $bulk);
+            $this->assertIsArray($plan);
+            $this->assertSame([$student], $plan['ids']);
+            $this->assertSame('2º Ano A - Ensino Fundamental - Matutino', $plan['resumo'][0]['destino']['nome_turma']);
+            $this->assertSame(2027, $plan['resumo'][0]['destino']['ano_letivo']);
+            $this->assertSame($before, $this->pdo->query('SELECT * FROM turmas ORDER BY id')->fetchAll());
+        }
+
+        $batch = $this->service->confirmarAutomatico($plan, $this->admin, str_repeat('9', 32));
+        $this->assertIsInt($batch);
+        $this->assertSame($batch, $this->service->confirmarAutomatico($plan, $this->admin, str_repeat('9', 32)));
+        $history = $this->service->historico($student)[0];
+        $this->assertSame(2026, (int) $history['origem_ano']);
+        $this->assertSame(2027, (int) $history['destino_ano']);
+        $this->assertNotSame($oldTarget, (int) $history['destino_id']);
+        $this->assertSame($existing, (int) (new \Aluno())->buscarPorId($alreadyEnrolled)['id_turma']);
+        $this->assertCount(count($before) + 1, $this->service->turmas());
+    }
+
+    public function testProgressaoAnualExigeDestinoNoAnoEscolhidoMesmoComDestinoSalvo(): void
+    {
+        $source = $this->classes[0];
+        $oldTarget = $this->classes[1];
+        $newTarget = $this->destinations[1];
+        $this->pdo->prepare('UPDATE turmas SET ativo = 0 WHERE id = ?')->execute([$newTarget]);
+        $this->pdo->prepare('INSERT INTO turmas_progressao_destinos (origem_id, destino_id) VALUES (?, ?)')->execute([$source, $oldTarget]);
+        $student = $this->insertAlunoComDva('Aluno da turma de 2026', '2099-01-01', $source);
+
+        foreach ([false, true] as $bulk) {
+            $plan = $this->service->previewAnual([], 2027, [], $bulk);
+            $this->assertIsArray($plan);
+            $this->assertSame(0, $plan['alunos'][0]['destino']['id']);
+            $this->assertNotSame('SEGUNDO EXISTENTE', $plan['alunos'][0]['destino']['nome_turma']);
+            $this->assertFalse($this->service->previewAnual([$source => $oldTarget], 2027, [], $bulk));
+        }
+        $this->pdo->prepare('UPDATE turmas SET ativo = 1 WHERE id = ?')->execute([$newTarget]);
+
+        $plans = [];
+        foreach ([false, true] as $bulk) {
+            $plan = $this->service->previewAnual([], 2027, [], $bulk);
+            $this->assertIsArray($plan);
+            $this->assertSame($newTarget, (int) $plan['alunos'][0]['destino']['id']);
+            $this->assertSame(2027, (int) $plan['alunos'][0]['destino']['ano_letivo']);
+            $plans[] = $plan;
+        }
+        $this->pdo->prepare('UPDATE turmas SET ano_letivo = 2028 WHERE id = ?')->execute([$newTarget]);
+        foreach ($plans as $index => $plan) {
+            $this->assertFalse($this->service->confirmarAutomatico($plan, $this->admin, str_repeat((string) ($index + 1), 32)));
+        }
+        $this->assertSame($source, (int) (new \Aluno())->buscarPorId($student)['id_turma']);
+    }
+
+    public function testCriaPrimeiroAnoDoMedioAoProgredirNonoAno(): void
+    {
+        $source = $this->insertTurma('9º Ano B - Ensino Fundamental - Vespertino', 2026);
+        $student = $this->insertAlunoComDva('Aluno do nono ano', '2099-01-01', $source);
+        $plan = $this->service->previewAnual([], 2027);
+        $this->assertIsArray($plan);
+        $this->assertSame('1º Ano B - Ensino Médio - Vespertino', $plan['alunos'][0]['destino']['nome_turma']);
+        $this->assertIsInt($this->service->confirmarAutomatico($plan, $this->admin, str_repeat('7', 32)));
+        $this->assertSame(10, (int) $this->service->historico($student)[0]['destino_serie']);
+    }
+
     public function testExigeEnvioDoTerceiroEProgrideTodosUmaVezSemCascata(): void
     {
         $first = $this->insertAlunoComDva('Primeiro', '2099-01-01', $this->classes[0]);
@@ -45,7 +124,7 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertCount(2, $plan['ids']);
         $batch = $this->service->confirmarAutomatico($plan, $this->admin, str_repeat('a', 32));
         $this->assertIsInt($batch);
-        $this->assertSame([$this->classes[1],$this->classes[2],$this->classes[2],$this->classes[2]], array_map('intval', $this->pdo->query('SELECT id_turma FROM alunos ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN)));
+        $this->assertSame([$this->destinations[1],$this->destinations[2],$this->classes[2],$this->classes[2]], array_map('intval', $this->pdo->query('SELECT id_turma FROM alunos ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN)));
         $this->assertSame([1,1,0,1], array_map('intval', $this->pdo->query('SELECT ativo FROM alunos ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN)));
         $this->assertSame($classesBefore, $this->pdo->query('SELECT * FROM turmas ORDER BY id')->fetchAll());
         $this->assertSame($dvas, $this->pdo->query('SELECT * FROM dvas ORDER BY id')->fetchAll());
@@ -99,7 +178,7 @@ final class ProgressaoAnualTest extends DatabaseTestCase
     {
         $this->insertAlunoComDva('Primeiro', '2099-01-01', $this->classes[0]);
         $this->pdo->prepare('UPDATE turmas SET nome_turma=? WHERE id=?')->execute(['ORIGEM SEM CORRESPONDENCIA',$this->classes[0]]);
-        $other=$this->insertTurma('OUTRO SEGUNDO');
+        $other=$this->insertTurma('OUTRO SEGUNDO', 2027);
         $this->service->definirSeries([$other=>'11'],$this->admin);
         $this->assertFalse($this->service->previewAnual([],2027));
         $this->assertSame('destination_required',$this->service->lastErrorCode());
@@ -113,7 +192,7 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertIsArray($plan);
         $this->assertCount(205,$plan['ids']);
         $this->assertIsInt($this->service->confirmarAutomatico($plan,$this->admin,str_repeat('e',32)));
-        $this->assertSame(205,(int)$this->pdo->query('SELECT COUNT(*) FROM alunos WHERE id_turma='.$this->classes[1])->fetchColumn());
+        $this->assertSame(205,(int)$this->pdo->query('SELECT COUNT(*) FROM alunos WHERE id_turma='.$this->destinations[1])->fetchColumn());
     }
     public function testRecusaEncerramentoSeSelecaoDeOutraTurmaOuTurmaMudou(): void
     {
@@ -145,11 +224,11 @@ final class ProgressaoAnualTest extends DatabaseTestCase
 
     public function testProgressaoAnualReconheceEtapasETurmasSemConfiguracaoManual(): void
     {
-        $first=$this->insertTurma('1º Ano A - Ens. Fundamental');
-        $second=$this->insertTurma('2º Ano A - Ensino Fundamental');
-        $this->insertTurma('2º Ano B - Ensino Fundamental');
-        $high=$this->insertTurma('1º Ano A - Ens. Médio');
-        $highNext=$this->insertTurma('2º Ano A - Ensino Médio');
+        $first=$this->insertTurma('1º Ano A - Ens. Fundamental', 2026);
+        $second=$this->insertTurma('2º Ano A - Ensino Fundamental', 2027);
+        $this->insertTurma('2º Ano B - Ensino Fundamental', 2027);
+        $high=$this->insertTurma('1º Ano A - Ens. Médio', 2026);
+        $highNext=$this->insertTurma('2º Ano A - Ensino Médio', 2027);
         $a=$this->insertAlunoComDva('Fundamental','2099-01-01',$first);
         $b=$this->insertAlunoComDva('Médio','2099-01-01',$high);
         $this->assertSame([$first=>1,$high=>1],$this->service->contagensAnuais(2027));
@@ -181,10 +260,12 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertSame($this->classes[2],(int)(new \Aluno())->buscarPorId($senior)['id_turma']);
         $this->assertFalse($this->service->previewAnual([],2027,[],true));
         $this->assertSame('year_completed',$this->service->lastErrorCode());
-        $this->assertSame([$this->classes[0]=>$this->classes[1]],$this->service->destinosSalvos());
+        $this->assertSame([$this->classes[0]=>$this->destinations[1]],$this->service->destinosSalvos());
     }
     public function testPreviaTodasAnualRecusaAlteracaoERetornaTudoSeAuditoriaFalhar(): void
     {
+        $this->pdo->prepare('UPDATE turmas SET ativo = 0 WHERE id = ?')->execute([$this->destinations[1]]);
+        $classesBefore = $this->pdo->query('SELECT * FROM turmas ORDER BY id')->fetchAll();
         $student=$this->insertAlunoComDva('Primeiro','2099-01-01',$this->classes[0]);
         $plan=$this->service->previewAnual([],2027,[],true);
         $this->assertIsArray($plan);
@@ -194,14 +275,15 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertIsArray($plan);
         $this->pdo->exec("CREATE TRIGGER fail_bulk_year BEFORE INSERT ON security_audit WHEN NEW.action='student.year_progressed' BEGIN SELECT RAISE(ABORT,'forced'); END");
         $this->assertFalse($this->service->confirmarAutomatico($plan,$this->admin,str_repeat('5',32)));
+        $this->assertSame($classesBefore, $this->pdo->query('SELECT * FROM turmas ORDER BY id')->fetchAll());
         foreach([$student,$new] as $id) $this->assertSame($this->classes[0],(int)(new \Aluno())->buscarPorId($id)['id_turma']);
         foreach(['alunos_movimentacoes','alunos_progressao_anos','request_receipts','turmas_progressao_destinos'] as $table) $this->assertSame(0,(int)$this->pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());
     }
 
-    public function testTodasAgrupaResumoDeTurmaComMaisDe200EMemorizaDestinoAmbiguo(): void
+    public function testTodasAgrupaResumoDeTurmaComMaisDe200ERespeitaAnoDoProximoCiclo(): void
     {
         $this->pdo->prepare('UPDATE turmas SET nome_turma=? WHERE id=?')->execute(['ORIGEM SEM CORRESPONDENCIA',$this->classes[0]]);
-        $other=$this->insertTurma('OUTRO SEGUNDO');
+        $other=$this->insertTurma('OUTRO SEGUNDO', 2027);
         $this->service->definirSeries([$other=>'11'],$this->admin);
         $insert=$this->pdo->prepare('INSERT INTO alunos(nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(?,?,?,?)');
         for($index=0;$index<205;$index++) $insert->execute(['Aluno '.$index,'aluno '.$index,'2010-01-01',$this->classes[0]]);
@@ -210,13 +292,16 @@ final class ProgressaoAnualTest extends DatabaseTestCase
         $this->assertCount(1,$plan['resumo']);
         $this->assertSame(205,$plan['resumo'][0]['total']);
         $this->assertIsInt($this->service->confirmarAutomatico($plan,$this->admin,str_repeat('6',32)));
-        $new=$this->insertAlunoComDva('Novo ciclo','2099-01-01',$this->classes[0]);
-        $plan=$this->service->previewAnual([],2028,array_values(array_diff($this->pdo->query('SELECT id FROM alunos')->fetchAll(\PDO::FETCH_COLUMN),[$new])),true);
+        $new=$this->insertAlunoComDva('Novo ciclo','2099-01-01',$other);
+        $keep = array_values(array_diff($this->pdo->query('SELECT id FROM alunos')->fetchAll(\PDO::FETCH_COLUMN), [$new]));
+        $automatic = $this->service->previewAnual([], 2028, $keep, true);
+        $this->assertIsArray($automatic);
+        $this->assertSame(0, $automatic['resumo'][0]['destino']['id']);
+        $nextTarget = $this->insertTurma('TERCEIRO EXISTENTE', 2028);
+        $this->assertTrue($this->service->definirSeries([$nextTarget => '12'], $this->admin));
+        $plan=$this->service->previewAnual([],2028,$keep,true);
         $this->assertIsArray($plan);
         $this->assertSame([$new],$plan['ids']);
-        $this->assertSame($other,$plan['destinos'][$this->classes[0]]);
-        $this->assertTrue($this->service->definirSeries([$other=>'12'],$this->admin));
-        $options=array_column($this->service->opcoesTodas(2028)['turmas'],null,'origem_id');
-        $this->assertNotSame($other,$options[$this->classes[0]]['sugerido']);
+        $this->assertSame($nextTarget,$plan['destinos'][$other]);
     }
 }

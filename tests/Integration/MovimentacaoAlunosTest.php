@@ -217,6 +217,7 @@ final class MovimentacaoAlunosTest extends DatabaseTestCase
         $this->assertGreaterThan(0, $state['pendentes']);
         $state = $this->service->estadoAnual($year);
         $classes = $this->service->turmas();
+        $annualOptions = $this->service->opcoesTodas($year, true);
         $series = \MovimentacaoAlunos::series();
         $configure = false;
         $preview = null;

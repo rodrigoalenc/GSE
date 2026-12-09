@@ -13,7 +13,7 @@ final class StudentIntegrityRevisionTest extends DatabaseTestCase
     {
         $actor = $this->insertUsuario();
         $source = $this->insertTurma('PRIMEIRO');
-        $target = $this->insertTurma('SEGUNDO');
+        $target = $this->insertTurma('SEGUNDO', 2027);
         $service = new \MovimentacaoAlunos();
         $this->assertTrue($service->definirSeries([$source => '10', $target => '11'], $actor));
         $student = $this->insertAlunoComDva('Aluno com formulário aberto', '2099-01-01', $source);
@@ -39,7 +39,7 @@ final class StudentIntegrityRevisionTest extends DatabaseTestCase
     {
         $actor = $this->insertUsuario();
         $source = $this->insertTurma('PRIMEIRO');
-        $target = $this->insertTurma('SEGUNDO');
+        $target = $this->insertTurma('SEGUNDO', 2027);
         $service = new \MovimentacaoAlunos();
         $this->assertTrue($service->definirSeries([$source => '10', $target => '11'], $actor));
         $student = $this->insertAlunoComDva('Aluno progredido', '2099-01-01', $source);

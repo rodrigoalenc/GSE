@@ -8,7 +8,6 @@ $actions=[
     'regressao'=>['Regredir alunos','Selecione os reprovados em Gestão de alunos para voltar uma série.'],
 ];
 $labelClass=static fn(array $class): string => $class['nome_turma'].(!empty($class['ano_letivo'])?' — '.$class['ano_letivo']:'');
-$savedDestinations=$savedDestinations ?? [];
 $seniorClosure=$seniorClosure ?? null;
 $regressionToken=$regressionToken ?? '';
 ?>
@@ -34,7 +33,7 @@ $regressionToken=$regressionToken ?? '';
         <div><label for="movement-year">Ano letivo de destino / referência</label><input id="movement-year" type="number" name="ano" min="2000" max="<?= e((string)((int)UiPresentation::localNow()->format('Y')+5)) ?>" value="<?= e((string)$year) ?>" required></div>
         <div><button class="btn-secondary" type="submit">Abrir ano</button></div>
     </form>
-    <p class="form-help">Use a mesma referência no envio dos concluintes e na progressão, por exemplo, 2027. Os nomes e os anos letivos cadastrados nas turmas são preservados.</p>
+    <p class="form-help">Use o mesmo ano no envio dos concluintes e na progressão. Para <?= e((string) $year) ?>, a origem é <?= e((string) ($year - 1)) ?>.</p>
 </section>
 <?php
 if($allClasses && empty($state['concluida'])) require ROOT_PATH.'/src/Views/alunos/movimentar-todas.php';

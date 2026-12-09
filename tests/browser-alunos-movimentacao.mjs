@@ -170,21 +170,24 @@ try {
     check(fixture(),afterArchive,'Archive confirmation replay creates no duplicate passive record or closure');
     await go('/aluno/movimentar?ano=2027&tipo=progressao');
     check(await page.evaluate(`document.querySelector('form[action$="/movimentar/conferencia"], input[name="alunos[]"]')===null`),true,'Senior archiving releases annual progression without another review or pupil checklist');
-    check(await page.evaluate(`document.querySelector('form[action$="/movimentar/preview"] button').disabled`),false,'Annual progression is available after the senior class closure');
-    check(await page.evaluate(`document.querySelector('[data-movement-automatic]').dataset.movementAutomatic`),'2','The unique next-grade class is preselected');
+    check(await page.evaluate(`document.querySelector('form[action$="/movimentar/preview"] button').disabled`),false,'Progression is available without registering destination classes first');
+    check(await page.evaluate(`document.querySelector('#movement-annual-title').parentElement.querySelector('.movement-automatic').textContent.includes('2º Ano A - Ensino Médio — 2027')`),true,'Progression proposes a new class with the same section in 2027');
     await responsive('progressao-anual');
     const beforeAnnualPreview=fixture();
     await submit('form[action$="/movimentar/preview"] button[type="submit"]');
     await page.until(`!!document.querySelector('#movement-preview')`);
     check(fixture(),beforeAnnualPreview,'Annual preview remains read-only');
     check(await page.evaluate(`[...document.querySelectorAll('#movement-preview tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent.trim()))`),
-        [['1º Ano A - EM — 2026','2º Ano B - EM — 2026','2']],'Annual preview summarizes the source class, target class and total pupils');
+        [['1º Ano A - EM — 2026','2º Ano A - Ensino Médio — 2027','2']],'Annual preview summarizes the source class, target class and total pupils');
     check(await page.evaluate(`document.querySelector('#movement-preview').textContent.includes('Aprovado primeiro')`),false,'Annual preview does not require an individual pupil conference');
     await responsive('progressao-previa','#movement-preview');
     const token=await page.evaluate(`document.querySelector('[name="preview_token"]').value`);
     await page.click('form[action$="/movimentar/confirmar"] input[name="confirmar"]');
     await submit('form[action$="/movimentar/confirmar"] button[type="submit"]');await awaitMovement();
-    check(fixture().students.map(s=>s.id_turma),[2,2,3,3],'Annual progression advances both first-year pupils and keeps the senior repeater');
+    const annualClasses = fixture().classes;
+    const annualTarget = annualClasses.find(item => item.nome_turma === '2º Ano A - Ensino Médio' && item.ano_letivo === 2027).id;
+    check(annualClasses.filter(item=>item.id!==annualTarget),initial.classes,'Confirming creates only the needed 2027 class');
+    check(fixture().students.map(s=>s.id_turma),[annualTarget,annualTarget,3,3],'Annual progression advances both first-year pupils and keeps the senior repeater');
     check(fixture().movements,[{aluno_id:1,tipo:'progressao',ano:2027},{aluno_id:2,tipo:'progressao',ano:2027}],'Annual progression records each moved pupil');
     check(await page.evaluate(`document.body.textContent.includes('A progressão geral deste ano já foi realizada') && !document.querySelector('form[action$="/movimentar/preview"]')`),true,'The annual cycle is visibly completed after confirmation');
     await responsive('progressao-concluida');
@@ -207,17 +210,17 @@ try {
     await page.until(`!!document.querySelector('#movement-preview')`);
     check(fixture(),beforeRegressionPreview,'Regression preview remains read-only');
     check(await page.evaluate(`[...document.querySelectorAll('#movement-preview tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent.trim()))`),
-        [['Reprovado primeiro','1º Ano A - EM — 2026','2º Ano B - EM — 2026']],'Regression resolves the former class from recorded history');
+        [['Reprovado primeiro','1º Ano A - EM — 2026','2º Ano A - Ensino Médio — 2027']],'Regression resolves the former class from recorded history');
     await responsive('regressao-previa','#movement-preview');
     const regressionToken=await page.evaluate(`document.querySelector('[name="preview_token"]').value`);
     await page.click('form[action$="/movimentar/confirmar"] input[name="confirmar"]');
     await submit('form[action$="/movimentar/confirmar"] button[type="submit"]');
     await page.until(`location.pathname==='/aluno' && document.readyState==='complete'`);
     const final=fixture();
-    check(final.students.map(s=>s.id_turma),[2,1,3,3],'Only the selected pupil regresses; progressed and retained pupils keep their classes');
+    check(final.students.map(s=>s.id_turma),[annualTarget,1,3,3],'Only the selected pupil regresses; progressed and retained pupils keep their classes');
     check(final.students.map(s=>s.ativo),[1,1,0,1],'Regression keeps the selected pupil active');
     check(final.movements,[{aluno_id:1,tipo:'progressao',ano:2027},{aluno_id:2,tipo:'progressao',ano:2027},{aluno_id:2,tipo:'regressao',ano:2027}],'Regression adds history without replacing annual progression');
-    check(final.classes,initial.classes,'Existing class names and school years are preserved');
+    check(final.classes,annualClasses,'Existing class names and school years are preserved');
     check(final.dvas,initial.dvas,'All DVA records are preserved');
     await replay('/aluno/movimentar/confirmar',{ano:'2027',tipo:'regressao',confirmar:'1',preview_token:regressionToken});
     check(fixture(),final,'Regression confirmation replay changes no pupil or historical record');
@@ -226,15 +229,12 @@ try {
     check(fixture(),final,'A completed annual cycle cannot be applied again after a regression');
     await go('/auditoria');
     const auditText=await page.evaluate(`document.querySelector('#corpoLogs').textContent`);
-    for (const text of ['Progredir Aluno','Regredir Aluno','Alunos - Progredir Ano Letivo','Aprovado primeiro','Reprovado primeiro','1º Ano A - EM','2º Ano B - EM']) {
+    for (const text of ['Progredir Aluno','Regredir Aluno','Alunos - Progredir Ano Letivo','Aprovado primeiro','Reprovado primeiro','1º Ano A - EM','2º Ano A - Ensino Médio']) {
         check(auditText.includes(text),true,`Audit table identifies ${text}`);
     }
     check(auditText.includes('Evento não identificado'),false,'Movement audit contains no unidentified action');
     await responsive('movimentacao-auditoria');
     fixture('stage-names');
-    await go('/aluno/movimentar?ano=2030&tipo=passivo&passivo_turma=3');
-    await page.evaluate(`document.querySelectorAll('input[name="alunos[]"]:checked').forEach(input=>input.click())`);
-    await submit('button[name="manter_todos"]');await awaitMovement();
     await go('/aluno/movimentar?ano=2030&tipo=progressao');
     const beforeBulkNavigation = await page.evaluate('performance.timeOrigin');
     await page.click('[data-movement-all]');
@@ -244,8 +244,7 @@ try {
     const beforeBulk=fixture();
     await replay('/aluno/movimentar/preview',{ano:'2030',tipo:'progressao',todas_turmas:'1'});
     check(fixture(),beforeBulk,'Incomplete bulk form cannot change pupils');
-    await page.click('input[name="manter[]"][value="1"]');
-    await page.click('input[name="manter[]"][value="2"]');
+    check(await page.evaluate(`document.querySelectorAll('input[name="manter[]"][value="1"],input[name="manter[]"][value="2"]').length`),0,'Earlier cohorts are excluded from the 2029 progression');
     await submit('[data-movement-bulk] button[type="submit"]');
     await page.until(`!!document.querySelector('#movement-preview')`);
     check(fixture(),beforeBulk,'Bulk annual preview stays read-only');
@@ -254,7 +253,7 @@ try {
     await page.click('input[name="confirmar"]');
     await submit('form[action$="/movimentar/confirmar"] button[type="submit"]');await awaitMovement();
     check(fixture().students.filter(student=>student.id>=7).map(student=>student.id_turma),[8,10],'Stage pupils advance to their respective Fundamental and Médio destinations');
-    check(fixture().students.filter(student=>student.id<=2).map(student=>student.id_turma),[2,1],'Marked pupils remain in their existing classes');
+    check(fixture().students.filter(student=>student.id<=2).map(student=>student.id_turma),[annualTarget,1],'Earlier cohorts remain in their existing classes');
     check(await page.evaluate(`document.body.textContent.includes('A progressão geral deste ano já foi realizada') && !document.querySelector('[data-movement-bulk]')`),true,'Bulk confirmation completes and locks the annual cycle');
     // Switch identity to exercise authorization at the HTTP boundary as well as in integration tests.
     await page.click('.logout-form button');await page.until(`location.pathname==='/login'`);

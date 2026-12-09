@@ -42,10 +42,10 @@ if (($argv[1] ?? '') === 'bulk-ambiguous') {
         (5,'3º Ano A - EM','3º ano a - em',2026),(6,'3º Ano D - EM','3º ano d - em',2026)");
 }
 if (($argv[1] ?? '') === 'stage-names') {
-    $classInsert = $pdo->prepare('INSERT INTO turmas(id,nome_turma,nome_normalizado,ano_letivo) VALUES(?,?,?,2030)');
+    $classInsert = $pdo->prepare('INSERT INTO turmas(id,nome_turma,nome_normalizado,ano_letivo) VALUES(?,?,?,?)');
     foreach ([7 => '1º Ano - Ens. Fundamental', 8 => '2º Ano - Ensino Fundamental',
         9 => '1º Ano - Ens. Médio', 10 => '2º Ano - Ensino Médio'] as $id => $name) {
-        $classInsert->execute([$id, $name, src\Core\TextNormalizer::comparisonKey($name)]);
+        $classInsert->execute([$id, $name, src\Core\TextNormalizer::comparisonKey($name), in_array($id, [7, 9], true) ? 2029 : 2030]);
     }
     $insert = $pdo->prepare('INSERT INTO alunos(id,nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(?,?,?,?,?)');
     foreach ([[7, 'Aluno fictício fundamental', 7], [8, 'Aluno fictício médio', 9]] as [$id, $name, $class]) {

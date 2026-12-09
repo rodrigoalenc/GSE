@@ -77,43 +77,13 @@ final class Turma extends Model
     {
         $this->lastErrorCode = null;
         try {
-            $name = TextNormalizer::displayName($name);
-            $normalizedName = TextNormalizer::comparisonKey($name);
-        } catch (RuntimeException) {
-            $this->lastErrorCode = 'invalid_data';
-
-            return false;
-        }
-
-        if (!self::validData($name, $schoolYear)) {
-            $this->lastErrorCode = 'invalid_data';
-
-            return false;
-        }
-
-        try {
-            return SqliteTransaction::immediate(self::$pdo, function (PDO $pdo) use ($name, $normalizedName, $schoolYear, $actorId): int {
-                $now = gmdate('Y-m-d H:i:s');
-                $statement = $pdo->prepare(
-                    'INSERT INTO turmas
-                        (nome_turma, nome_normalizado, ano_letivo, ativo, criado_em, atualizado_em)
-                     VALUES (:name, :normalized_name, :year, 1, :now, :now)'
-                );
-                $statement->execute([
-                    'name' => $name,
-                    'normalized_name' => $normalizedName,
-                    'year' => $schoolYear,
-                    'now' => $now,
-                ]);
-                $id = (int) $pdo->lastInsertId();
-                AuditLogger::recordRequired(
-                    $pdo, 'class.created', AuditLogger::SUCCESS, $actorId, null,
-                    'Turma cadastrada.', 'class', $id
-                );
-
-                return $id;
-            });
+            return SqliteTransaction::immediate(self::$pdo, static fn (PDO $pdo): int =>
+                self::cadastrarNaTransacao($pdo, $name, $schoolYear, $actorId));
         } catch (Throwable $exception) {
+            if ($exception instanceof DomainException && $exception->getMessage() === 'invalid_data') {
+                $this->lastErrorCode = 'invalid_data';
+                return false;
+            }
             $this->lastErrorCode = str_contains(strtolower($exception->getMessage()), 'unique')
                 ? 'duplicate_class'
                 : 'database_error';
@@ -121,6 +91,27 @@ final class Turma extends Model
 
             return false;
         }
+    }
+
+    /** Cadastra e audita a turma dentro da transação da operação que a solicitou. */
+    public static function cadastrarNaTransacao(PDO $pdo, string $name, int $schoolYear, ?int $actorId): int
+    {
+        try {
+            $name = TextNormalizer::displayName($name);
+            $normalizedName = TextNormalizer::comparisonKey($name);
+        } catch (RuntimeException $exception) {
+            throw new DomainException('invalid_data', 0, $exception);
+        }
+        if (!self::validData($name, $schoolYear)) {
+            throw new DomainException('invalid_data');
+        }
+        $now = gmdate('Y-m-d H:i:s');
+        $pdo->prepare('INSERT INTO turmas (nome_turma, nome_normalizado, ano_letivo, ativo, criado_em, atualizado_em)
+            VALUES (?, ?, ?, 1, ?, ?)')->execute([$name, $normalizedName, $schoolYear, $now, $now]);
+        $id = (int) $pdo->lastInsertId();
+        AuditLogger::recordRequired($pdo, 'class.created', AuditLogger::SUCCESS, $actorId, null,
+            'Turma cadastrada.', 'class', $id);
+        return $id;
     }
 
     public function atualizar(int $id, string $name, int $schoolYear, ?int $actorId = null, ?int $expectedRevision = null): bool

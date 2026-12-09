@@ -10,7 +10,8 @@ trait MovimentacaoAnual
         $this->ensure($this->validYear($year), 'invalid_year');
         $classes = array_column($this->turmas(), null, 'id');
         $this->ensure(isset($classes[$class]) && (int)$classes[$class]['serie'] === 12, 'invalid_class');
-        $students = array_values(array_filter($this->conferencia($year)['alunos'], static fn(array $s): bool => (int)$s['id_turma'] === $class));
+        $this->ensure(self::turmaDeOrigemAnual($classes[$class]['ano_letivo'], $year), 'invalid_class');
+        $students = array_values(array_filter($this->conferencia($year, true)['alunos'], static fn(array $s): bool => (int)$s['id_turma'] === $class));
         return ['ano'=>$year, 'id_turma'=>$class, 'alunos'=>$students,
             'fingerprint'=>$this->fingerprint([$year,$class,$students])];
     }
@@ -62,7 +63,7 @@ trait MovimentacaoAnual
     /** @return array<string,mixed> */
     public function estadoAnual(int $year): array
     {
-        $review=$this->conferencia($year);
+        $review=$this->conferencia($year, true);
         $query=self::$pdo->prepare('SELECT * FROM alunos_encerramento_turmas WHERE ano=?');
         $query->execute([$year]);
         $closed=array_column($query->fetchAll(),null,'id_turma');
@@ -139,21 +140,21 @@ trait MovimentacaoAnual
             $summary=array_values($summary);
             $annual=$this->planoAutomatico($students,$used,$year,'anual',$summary,$state['fingerprint']);
             $plan['fingerprint']=$this->fingerprint([$plan['fingerprint'],$annual['fingerprint']]);
-            return $plan+['fluxo'=>'anual','alunos'=>$students,'mapa'=>$mapping,'resumo'=>$summary,'destinos_usados'=>$used];
+            return $plan+['fluxo'=>'anual','alunos'=>$students,'mapa'=>$mapping,'resumo'=>$summary];
         }
         $groups=$this->gruposAnuais($year);
         $this->ensure($groups!==[],'no_students');
-        $classes=array_column($this->turmas(),null,'id'); $saved=$this->destinosSalvos();
+        $options = array_column($this->opcoesTodas($year, true)['turmas'], null, 'origem_id');
         $students=[]; $used=[]; $summary=[];
         foreach($groups as $source=>$ids){
-            $candidates=array_filter($classes,static fn(array $c): bool => (int)$c['ativo']===1 && (int)$c['serie']===(int)$classes[$source]['serie']+1);
-            $automatic=$this->destinoProgressao((int)$source,$year);
-            $target=(int)($mapping[$source] ?? $automatic['id'] ?? $saved[$source] ?? 0);
-            $this->ensure(isset($candidates[$target]),'destination_required');
-            $plan=$this->prepare($ids,$target,'progressao',$year,true);
+            $group = $options[$source];
+            $target = $mapping[$source] ?? $group['sugerido'];
+            $newClass = $target === 0 ? $group['nova_turma'] : null;
+            $this->ensure($newClass !== null || in_array($target, array_column($group['destinos'], 'id'), true), 'destination_required');
+            $plan=$this->prepare($ids,$target,'progressao',$year,true,$newClass);
             foreach($plan['alunos'] as $student){ $student['destino']=$plan['destino']; $students[]=$student; }
-            $used[$source]=$target;
-            $summary[]=['origem'=>$classes[$source],'destino'=>$plan['destino'],'total'=>count($ids)];
+            if ($target > 0) { $used[$source] = $target; }
+            $summary[]=['origem'=>$group['origem'],'destino'=>$plan['destino'],'total'=>count($ids)];
         }
         return $this->planoAutomatico($students,$used,$year,'anual',$summary,$state['fingerprint']);
     }
@@ -164,7 +165,8 @@ trait MovimentacaoAnual
         $groups=[];
         foreach($this->alunosMovimentacao($year) as $student){
             if($student['serie']!==null && (int)$student['serie']<12 && (int)$student['turma_ativa']===1
-                && (int)$student['no_passivo']===0 && (int)$student['saldo']<1){
+                && (int)$student['no_passivo']===0 && (int)$student['saldo']<1
+                && self::turmaDeOrigemAnual($student['ano_letivo'], $year)){
                 $groups[(int)$student['id_turma']][]=(int)$student['id'];
             }
         }
@@ -251,8 +253,21 @@ trait MovimentacaoAnual
                 $batch=(int)$pdo->lastInsertId();
                 $insert=$pdo->prepare('INSERT INTO alunos_movimentacoes(lote_id,aluno_id,origem_id,destino_id,origem_nome,destino_nome,origem_ano,destino_ano,origem_serie,destino_serie) VALUES(?,?,?,?,?,?,?,?,?,?)');
                 $update=$pdo->prepare('UPDATE alunos SET id_turma=?,atualizado_em=? WHERE id=? AND id_turma=? AND ativo=1');
+                $destinations = [];
                 foreach($current['alunos'] as $student){
                     $target=$student['destino'];
+                    $source = (int) $student['id_turma'];
+                    if ((int) $target['id'] === 0) {
+                        if (!isset($destinations[$source])) {
+                            $newId = Turma::cadastrarNaTransacao($pdo, $target['nome_turma'], $target['ano_letivo'], $actor);
+                            if (\src\Core\SerieTurma::identificar($target['nome_turma']) !== $target['serie']) {
+                                $pdo->prepare('INSERT INTO turmas_series(id_turma,serie) VALUES(?,?)')->execute([$newId, $target['serie']]);
+                            }
+                            $destinations[$source] = $newId;
+                        }
+                        $target['id'] = $destinations[$source];
+                    }
+                    $destinations[$source] = (int) $target['id'];
                     $update->execute([$target['id'],gmdate('Y-m-d H:i:s'),$student['id'],$student['id_turma']]);
                     $this->ensure($update->rowCount()===1,'preview_changed');
                     $insert->execute([$batch,$student['id'],$student['id_turma'],$target['id'],$student['nome_turma'],$target['nome_turma'],$student['ano_letivo'],$target['ano_letivo'],$student['serie'],$target['serie']]);
@@ -261,7 +276,7 @@ trait MovimentacaoAnual
                 }
                 if($current['fluxo']==='anual'){
                     $pdo->prepare('INSERT INTO alunos_progressao_anos(ano,lote_id,realizado_por) VALUES(?,?,?)')->execute([$current['ano'],$batch,$actor]);
-                    foreach(($current['destinos_usados'] ?? $current['mapa']) as $source=>$target) $pdo->prepare('INSERT INTO turmas_progressao_destinos(origem_id,destino_id) VALUES(?,?) ON CONFLICT(origem_id) DO UPDATE SET destino_id=excluded.destino_id')->execute([$source,$target]);
+                    foreach($destinations as $source=>$target) $pdo->prepare('INSERT INTO turmas_progressao_destinos(origem_id,destino_id) VALUES(?,?) ON CONFLICT(origem_id) DO UPDATE SET destino_id=excluded.destino_id')->execute([$source,$target]);
                     AuditLogger::recordRequired($pdo,'student.year_progressed',AuditLogger::SUCCESS,$actor,null,
                         sprintf('Progressão geral de %d: %d aluno(s), %d turma(s); lote %d. Reprovados do 3º ano permaneceram ativos.',$current['ano'],count($current['ids']),count($current['resumo']),$batch),'student_progression',$batch);
                 }

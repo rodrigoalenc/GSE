@@ -8,11 +8,13 @@ require_once ROOT_PATH . '/src/Core/RequestReceipt.php';
 require_once ROOT_PATH . '/src/Core/TextNormalizer.php';
 require_once ROOT_PATH . '/src/Core/SerieTurma.php';
 require_once ROOT_PATH . '/src/Core/CorrespondenciaTurma.php';
+require_once ROOT_PATH . '/src/Model/Turma.php';
 require_once ROOT_PATH . '/src/Services/MovimentacaoAnual.php';
 
 use src\Core\SqliteTransaction;
 use src\Core\SerieTurma;
 use src\Core\CorrespondenciaTurma;
+use src\Core\TextNormalizer;
 
 final class MovimentacaoAlunos extends Model
 {
@@ -87,9 +89,9 @@ final class MovimentacaoAlunos extends Model
     }
 
     /** @return array{ano:int,alunos:list<array<string,mixed>>,pendentes:int,liberada:bool,fingerprint:string} */
-    public function conferencia(int $year): array
+    public function conferencia(int $year, bool $annual = false): array
     {
-        $query = self::$pdo->prepare("SELECT a.id,a.nome_completo,a.id_turma,a.atualizado_em,t.nome_turma,s.serie,
+        $query = self::$pdo->prepare("SELECT a.id,a.nome_completo,a.id_turma,a.atualizado_em,t.nome_turma,t.ano_letivo,s.serie,
             EXISTS (
                 SELECT 1 FROM alunos_movimentacoes m JOIN alunos_movimentacao_lotes l ON l.id=m.lote_id
                 WHERE m.aluno_id=a.id AND l.ano=? AND l.tipo='progressao' AND m.destino_serie=12
@@ -101,12 +103,15 @@ final class MovimentacaoAlunos extends Model
         $students = [];
         $pending = 0;
         foreach ($query->fetchAll() as $student) {
+            if ($annual && !self::turmaDeOrigemAnual($student['ano_letivo'], $year)) {
+                continue;
+            }
             $serie = $student['serie'] === null ? SerieTurma::identificar((string) ($student['nome_turma'] ?? '')) : (int) $student['serie'];
             if ($serie === null) {
                 $pending++;
             }
             if ($serie === 12 && !(bool) $student['progrediu']) {
-                unset($student['serie'], $student['progrediu']);
+                unset($student['serie'], $student['progrediu'], $student['ano_letivo']);
                 $students[] = $student;
             }
         }
@@ -217,13 +222,22 @@ final class MovimentacaoAlunos extends Model
     }
 
     /** @return array{turmas:list<array<string,mixed>>,permanecem:list<array<string,mixed>>} */
-    public function opcoesTodas(int $year): array
+    public function opcoesTodas(int $year, bool $annual = false): array
     {
         $classes = array_column($this->turmas(), null, 'id');
         $saved = $this->destinosSalvos();
         $groups = [];
         $remaining = [];
+        $reservedNames = [];
+        foreach ($classes as $class) {
+            if ($annual && (int) $class['ano_letivo'] === $year) {
+                $reservedNames[$class['nome_normalizado']] = true;
+            }
+        }
         foreach ($this->alunosMovimentacao($year) as $student) {
+            if ($annual && !self::turmaDeOrigemAnual($student['ano_letivo'], $year)) {
+                continue;
+            }
             $reason = match (true) {
                 $student['serie'] === null => 'Série não identificada ou aluno sem turma',
                 (int) $student['turma_ativa'] !== 1 => 'Turma inativa',
@@ -239,20 +253,74 @@ final class MovimentacaoAlunos extends Model
             }
             $source = (int) $student['id_turma'];
             if (!isset($groups[$source])) {
-                $destinations = array_values(array_filter($classes, static fn (array $class): bool => (int) $class['ativo'] === 1
-                    && $class['serie'] !== null && (int) $class['serie'] === (int) $student['serie'] + 1));
-                $suggested = $this->destinoAutomatico($classes[$source], $destinations, $year);
+                $nextGrade = (int) $student['serie'] + 1;
+                $candidates = array_values(array_filter($classes, static fn (array $class): bool => (int) $class['ativo'] === 1
+                    && (int) $class['serie'] === $nextGrade));
+                $destinations = $annual ? array_values(array_filter($candidates,
+                    static fn (array $class): bool => (int) $class['ano_letivo'] === $year)) : $candidates;
+                $origin = $classes[$source];
+                $identity = CorrespondenciaTurma::identificar((string) $origin['nome_turma']);
+                $compatible = $annual && SerieTurma::identificar((string) $origin['nome_turma']) !== null
+                    ? $this->destinosCompativeis($destinations, $identity) : $destinations;
+                $automatic = $this->destinoAutomatico($origin, $compatible, $year);
+                $suggested = $automatic;
                 if ($suggested === 0 && in_array($saved[$source] ?? 0, array_column($destinations, 'id'), true)) {
                     $suggested = $saved[$source];
                 }
-                $groups[$source] = ['origem_id' => $source, 'origem' => $classes[$source],
-                    'destinos' => $destinations, 'sugerido' => $suggested,
-                    'alunos' => []];
+                $newClass = $annual && $suggested === 0 && $compatible === []
+                    ? $this->planejarNovaTurma($origin, $identity, $candidates, $year, $reservedNames) : null;
+                $groups[$source] = ['origem_id' => $source, 'origem' => $origin,
+                    'destinos' => $destinations, 'automatico' => $automatic, 'sugerido' => $suggested,
+                    'nova_turma' => $newClass, 'alunos' => []];
             }
             $groups[$source]['alunos'][] = $student;
         }
         ksort($groups, SORT_NUMERIC);
         return ['turmas' => array_values($groups), 'permanecem' => $remaining];
+    }
+
+    public static function turmaDeOrigemAnual(mixed $schoolYear, int $destinationYear): bool
+    {
+        return $schoolYear === null || (int) $schoolYear === $destinationYear - 1;
+    }
+
+    /** @param list<array<string,mixed>> $classes
+     * @param array{grupo:?string,turno:?string} $identity
+     * @return list<array<string,mixed>>
+     */
+    private function destinosCompativeis(array $classes, array $identity): array
+    {
+        return array_values(array_filter($classes, static function (array $class) use ($identity): bool {
+            $candidate = CorrespondenciaTurma::identificar((string) $class['nome_turma']);
+            return ($identity['grupo'] === null || $identity['grupo'] === $candidate['grupo'])
+                && ($identity['turno'] === null || $identity['turno'] === $candidate['turno']);
+        }));
+    }
+
+    /** @param array<string,mixed> $origin
+     * @param array{grupo:?string,turno:?string} $identity
+     * @param list<array<string,mixed>> $candidates
+     * @param array<string,true> $reservedNames
+     * @return array<string,mixed>
+     */
+    private function planejarNovaTurma(array $origin, array $identity, array $candidates, int $year, array &$reservedNames): array
+    {
+        $nextGrade = (int) $origin['serie'] + 1;
+        $historical = $this->destinosCompativeis(array_values(array_filter($candidates,
+            static fn (array $class): bool => $class['ano_letivo'] === $origin['ano_letivo'])), $identity);
+        $classNumber = $nextGrade > 9 ? $nextGrade - 9 : $nextGrade;
+        $stage = $nextGrade > 9 ? 'Ensino Médio' : 'Ensino Fundamental';
+        $group = $identity['grupo'] === null ? '' : ' ' . mb_strtoupper($identity['grupo'], 'UTF-8');
+        $shift = $identity['turno'] === null ? '' : ' - ' . mb_convert_case($identity['turno'], MB_CASE_TITLE, 'UTF-8');
+        $baseName = count($historical) === 1 ? (string) $historical[0]['nome_turma'] : "{$classNumber}º Ano$group - $stage$shift";
+        $name = TextNormalizer::displayName(mb_substr($baseName, 0, 100, 'UTF-8'));
+        for ($number = 1; isset($reservedNames[TextNormalizer::comparisonKey($name)]); $number++) {
+            $suffix = ' - Origem ' . $origin['id'] . ($number === 1 ? '' : ' (' . $number . ')');
+            $name = rtrim(mb_substr($baseName, 0, 100 - mb_strlen($suffix, 'UTF-8'), 'UTF-8')) . $suffix;
+        }
+        $reservedNames[TextNormalizer::comparisonKey($name)] = true;
+
+        return ['id' => 0, 'nome_turma' => $name, 'ano_letivo' => $year, 'serie' => $nextGrade, 'ativo' => 1];
     }
 
     /** @param array<string,mixed> $source
@@ -351,7 +419,7 @@ final class MovimentacaoAlunos extends Model
     {
         $this->ensure($this->validYear($year), 'invalid_year');
         $this->ensure($annual ? $this->estadoAnual($year)['liberada'] : $this->conferencia($year)['liberada'], 'review_required');
-        $options = $this->opcoesTodas($year);
+        $options = $this->opcoesTodas($year, $annual);
         $groups = array_column($options['turmas'], null, 'origem_id');
         $eligible = [];
         foreach ($groups as $group) {
@@ -384,9 +452,10 @@ final class MovimentacaoAlunos extends Model
                 continue;
             }
             $mapping[$source] = ($mapping[$source] ?? 0) ?: $group['sugerido'];
-            $this->ensure(isset($mapping[$source]) && in_array($mapping[$source], array_column($group['destinos'], 'id'), true), 'invalid_bulk_destination');
+            $newClass = $mapping[$source] === 0 ? $group['nova_turma'] : null;
+            $this->ensure($newClass !== null || in_array($mapping[$source], array_column($group['destinos'], 'id'), true), 'invalid_bulk_destination');
             foreach (array_chunk($selected, self::MAX_ALUNOS) as $chunk) {
-                $plans[] = $this->prepare($chunk, $mapping[$source], 'progressao', $year, $annual);
+                $plans[] = $this->prepare($chunk, $mapping[$source], 'progressao', $year, $annual, $newClass);
                 array_push($ids, ...$chunk);
             }
         }
@@ -408,9 +477,10 @@ final class MovimentacaoAlunos extends Model
     }
 
     /** @param array<mixed> $ids
+     * @param array<string,mixed>|null $newClass
      * @return array<string,mixed>
      */
-    private function prepare(array $ids, int $destination, string $type, int $year, bool $annual = false): array
+    private function prepare(array $ids, int $destination, string $type, int $year, bool $annual = false, ?array $newClass = null): array
     {
         $this->ensure(in_array($type, ['progressao', 'regressao'], true), 'invalid_operation');
         $this->ensure($this->validYear($year), 'invalid_year');
@@ -424,17 +494,12 @@ final class MovimentacaoAlunos extends Model
         sort($valid, SORT_NUMERIC);
         $students = $this->alunosMovimentacao($year, $valid);
         $this->ensure(count($students) === count($valid), 'invalid_selection');
-        if ($destination === 0 && $type === 'progressao' && count(array_unique(array_column($students, 'id_turma'))) === 1) {
+        if (!$annual && $destination === 0 && $type === 'progressao' && count(array_unique(array_column($students, 'id_turma'))) === 1) {
             $destination = (int) ($this->destinoProgressao((int) $students[0]['id_turma'], $year)['id'] ?? 0);
         }
-        $target = null;
-        foreach ($this->turmas() as $class) {
-            if ((int) $class['id'] === $destination) {
-                $target = $class;
-            }
-        }
+        $target = $newClass ?? (array_column($this->turmas(), null, 'id')[$destination] ?? null);
         $this->ensure($target !== null && (int) $target['ativo'] === 1 && $target['serie'] !== null, 'invalid_class');
-        $review = $this->conferencia($year);
+        $review = $this->conferencia($year, $annual);
         if ($type === 'progressao') {
             $this->ensure($annual ? $this->estadoAnual($year)['liberada'] : $review['liberada'], 'review_required');
         }
