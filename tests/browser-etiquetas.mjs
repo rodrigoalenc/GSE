@@ -115,6 +115,17 @@ try {
     assert.deepEqual(await page.evaluate(`[1, 2].map(id =>
         document.querySelector('#ficha-' + id + '-estudante + [data-etiquetas-valor]').textContent)`),
         ['Ana Local Um', 'Bia Local Dois'], 'The two student print values remain independent');
+    await input('ficha-2-historico-3-resultado', 'Transferência solicitada');
+    await page.command('Emulation.setEmulatedMedia', {media: 'print'});
+    const rowOffsets = await page.evaluate(`[...document.querySelectorAll('.etiquetas-ficha')].map(ficha => {
+        const documents = [...ficha.querySelector('.etiquetas-aluno-documentos').children];
+        const history = [...ficha.querySelector('.etiquetas-historico table').rows];
+        return documents.map((row, index) =>
+            history[index].getBoundingClientRect().bottom - row.getBoundingClientRect().bottom);
+    })`);
+    assert.ok(rowOffsets.every(offsets => offsets.length === 13 && offsets.every(offset => Math.abs(offset) <= 0.5)),
+        'The documents and history row borders align on both printed labels: ' + JSON.stringify(rowOffsets));
+    await page.command('Emulation.setEmulatedMedia', {media: ''});
     await printA4('etiquetas-pasta', 1);
 
     await page.evaluate("window.confirm = () => false; document.querySelector('[data-etiquetas-reset]').click()");

@@ -408,6 +408,7 @@
 
     .etiquetas-historico .etiquetas-campo-ficha {
         justify-content: center;
+        height: auto;
         padding: 0 1mm;
         text-align: center;
     }
