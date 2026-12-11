@@ -9,6 +9,19 @@ use Tests\Support\DatabaseTestCase;
 
 final class PassivoTest extends DatabaseTestCase
 {
+    public function testCadastroEEdicaoPadronizamONomeDoAluno(): void
+    {
+        $actor = $this->insertUsuario('Funcionário Cadastro Passivo', 'funcionario');
+        $model = new \Passivo();
+        $location = ['numero' => '9', 'caixa' => 'A'];
+        $id = $model->cadastrar($location + ['nome_completo' => 'jOsÉ dA cOsTa'], $actor);
+
+        $this->assertIsInt($id);
+        $this->assertSame('José da Costa', $model->buscarPorId($id)['nome_completo']);
+        $this->assertTrue($model->atualizar($id, $location + ['nome_completo' => 'josé da costa e silva'], $actor));
+        $this->assertSame('José da Costa e Silva', $model->buscarPorId($id)['nome_completo']);
+    }
+
     public function testBoxListAndNavigationUseNaturalOrderForNumericAndAlphanumericLabels(): void
     {
         $actor = $this->insertUsuario('Admin Ordem Caixas');

@@ -534,7 +534,7 @@ try {
     $initialExpiration = date('Y-m-d', strtotime('+10 days'));
     $createdStudent = request('POST', $baseUrl . '/aluno/criar', $cookieAdmin, [
         '_request_token' => bin2hex(random_bytes(16)), '_csrf_token' => csrf($studentPage['body']),
-        'nome_completo' => 'João HTTP <Seguro>',
+        'nome_completo' => 'JOÃO HTTP <SEGURO>',
         'data_nascimento' => '2011-05-10',
         'id_turma' => '1',
         'telefone_aluno' => '(65) 99999-0000',
@@ -547,7 +547,7 @@ try {
     $profile = request('GET', $baseUrl . '/aluno/perfil/1', $cookieAdmin);
     checkHttp(
         $profile['status'] === 200
-        && str_contains($profile['body'], 'João HTTP &lt;Seguro&gt;')
+        && str_contains($profile['body'], 'João Http &lt;Seguro&gt;')
         && str_contains($profile['body'], 'DVA inicial HTTP')
         && str_contains($profile['body'], 'WhatsApp do aluno')
         && str_contains($profile['body'], 'WhatsApp do responsável'),
@@ -556,11 +556,11 @@ try {
     $unicodeSearch = listRequest($baseUrl, 'aluno', $cookieAdmin, ['q'=>'JOÃO']);
     $canonicalSearch = listRequest($baseUrl, 'aluno', $cookieAdmin, ['q'=>"JOA\u{0303}O"]);
     checkHttp(
-        $unicodeSearch['status'] === 200 && str_contains($unicodeSearch['body'], 'João HTTP'),
+        $unicodeSearch['status'] === 200 && str_contains($unicodeSearch['body'], 'João Http'),
         'Pesquisa de aluno reconhece caixa acentuada'
     );
     checkHttp(
-        $canonicalSearch['status'] === 200 && str_contains($canonicalSearch['body'], 'João HTTP'),
+        $canonicalSearch['status'] === 200 && str_contains($canonicalSearch['body'], 'João Http'),
         'Pesquisa de aluno reconhece representação Unicode canônica'
     );
 
@@ -575,7 +575,7 @@ try {
     $editedStudent = request('POST', $baseUrl . '/aluno/editar/1', $cookieAdmin, [
         '_csrf_token' => csrf($studentEdit['body']),
         'revisao' => formRevision($studentEdit['body']),
-        'nome_completo' => 'Aluno HTTP Editado',
+        'nome_completo' => 'aluno http editado',
         'data_nascimento' => '2011-05-10',
         'id_turma' => '1',
         'telefone_aluno' => '65999990000',
@@ -597,7 +597,7 @@ try {
     checkHttp(str_contains($profile['body'], 'Arquivada') && str_contains($profile['body'], 'Renovação HTTP'), 'Histórico da DVA preservado');
 
     $dvaFilter = listRequest($baseUrl, 'dva', $cookieAdmin, ['dva'=>'a_vencer']);
-    checkHttp($dvaFilter['status'] === 200 && str_contains($dvaFilter['body'], 'Aluno HTTP Editado'), 'Semáforo e filtro de DVA integrados');
+    checkHttp($dvaFilter['status'] === 200 && str_contains($dvaFilter['body'], 'Aluno Http Editado'), 'Semáforo e filtro de DVA integrados');
 
     $invalidStudentCsrf = request('POST', $baseUrl . '/aluno/status/1', $cookieAdmin, ['_csrf_token' => 'invalid', 'ativo' => '0']);
     checkHttp($invalidStudentCsrf['status'] === 419, 'CSRF protege alteração de aluno');
@@ -654,7 +654,7 @@ try {
     // Retain the historical fixture name used by the edit/import/export scenarios below.
     $verification->exec("UPDATE alunos_passivo SET caixa = 'CX-HTTP', caixa_normalizada = 'cx-http' WHERE id = 1");
     $passiveSearch = listRequest($baseUrl, 'passivo', $cookieAdmin, ['q'=>'Jose']);
-    checkHttp($passiveSearch['status'] === 200 && str_contains($passiveSearch['body'], 'Jose HTTP Passivo'), 'Busca global do Arquivo Passivo');
+    checkHttp($passiveSearch['status'] === 200 && str_contains($passiveSearch['body'], 'Jose Http Passivo'), 'Busca global do Arquivo Passivo');
     checkHttp(request('GET', $baseUrl . '/passivo/detalhes/999999', $cookieAdmin)['status'] === 404, 'ID passivo inexistente retorna 404');
 
     // Simula um registro histórico no banco descartável do ensaio.
@@ -677,7 +677,7 @@ try {
     checkHttp($pendingSaved['status'] === 302
         && $verification->query('SELECT numero FROM alunos_passivo WHERE id = 1')->fetchColumn() === null
         && (int) $verification->query('SELECT localizacao_pendente FROM alunos_passivo WHERE id = 1')->fetchColumn() === 1
-        && str_contains($pendingList['body'], 'Jose HTTP Passivo') && str_contains($pendingList['body'], 'Localização pendente')
+        && str_contains($pendingList['body'], 'Jose Http Passivo') && str_contains($pendingList['body'], 'Localização pendente')
         && str_contains($pendingExport['body'], '[Localização pendente]'),
         'Edição histórica preserva posição vazia e pendência aparece em filtro e exportação');
 
@@ -766,7 +766,7 @@ try {
     ]);
     checkHttp(
         $exported['status'] === 200
-        && str_contains($exported['body'], '3 - Jose HTTP Passivo Editado')
+        && str_contains($exported['body'], '3 - Jose Http Passivo Editado')
         && str_contains($exported['body'], "2 - '=2+2")
         && str_starts_with($exported['headers']['content-type'] ?? '', 'text/plain; charset=UTF-8')
         && ($exported['headers']['x-content-type-options'] ?? '') === 'nosniff'
@@ -808,8 +808,8 @@ try {
     ]);
     checkHttp($importConfirmed['status'] === 302, 'Importação CSV aditiva confirmada');
     $csvSearch = listRequest($baseUrl, 'passivo', $cookieAdmin, ['caixa'=>'CX-CSV']);
-    checkHttp($csvSearch['status'] === 200 && str_contains($csvSearch['body'], 'CSV HTTP')
-        && !str_contains($csvSearch['body'], 'CSV sem posição'), 'CSV confirmado importa completos e rejeita linha sem posição');
+    checkHttp($csvSearch['status'] === 200 && str_contains($csvSearch['body'], 'Csv Http')
+        && !str_contains($csvSearch['body'], 'Csv Sem Posição'), 'CSV confirmado importa completos e rejeita linha sem posição');
     $passiveStatusGet = request('GET', $baseUrl . '/passivo/status/1', $cookieAdmin);
     checkHttp(
         $passiveStatusGet['status'] === 405 && ($passiveStatusGet['headers']['allow'] ?? '') === 'POST',
@@ -871,7 +871,7 @@ try {
     checkHttp(request('GET', $baseUrl . '/turma', $cookieEmployee)['status'] === 403, 'Funcionário não gerencia turmas');
 
     $employeePassive = listRequest($baseUrl, 'passivo', $cookieEmployee, ['q'=>'HTTP','caixa'=>'CX-HTTP','ativo'=>'todos']);
-    checkHttp($employeePassive['status'] === 200 && str_contains($employeePassive['body'], 'Jose HTTP Passivo Editado'), 'Funcionário consulta, pesquisa e filtra o Arquivo Passivo');
+    checkHttp($employeePassive['status'] === 200 && str_contains($employeePassive['body'], 'Jose Http Passivo Editado'), 'Funcionário consulta, pesquisa e filtra o Arquivo Passivo');
     checkHttp(request('GET', $baseUrl . '/passivo/detalhes/1', $cookieEmployee)['status'] === 200, 'Funcionário detalha registro passivo');
 
     $employeeCreatePage = request('GET', $baseUrl . '/passivo/criar?tipo_caixa=nova', $cookieEmployee);
@@ -905,7 +905,7 @@ try {
         'caixa' => 'CX-FUNC',
     ]);
     checkHttp(
-        $employeeExport['status'] === 403 && !str_contains($employeeExport['body'], '2 - Funcionário HTTP Editado'),
+        $employeeExport['status'] === 403 && !str_contains($employeeExport['body'], '2 - Funcionário Http Editado'),
         'Funcionário sem concessão não exporta TXT mesmo com POST e CSRF'
     );
 
@@ -947,7 +947,7 @@ try {
     checkHttp($deletionAudit !== false && (int) $deletionAudit['actor_user_id'] === $employeeActorId && (int) $deletedRecord['inativado_por'] === $employeeActorId && $deletionAudit['resource_type'] === 'passive_record', 'Auditoria identifica funcionário, ação e registro excluído');
     $activeSearch = listRequest($baseUrl, 'passivo', $cookieEmployee, ['q'=>'Funcionário HTTP Editado']);
     $deletedSearch = listRequest($baseUrl, 'passivo/inativos', $cookieEmployee, ['caixa'=>'CX-FUNC']);
-    checkHttp(!str_contains($activeSearch['body'], 'class="passivo-name"') && str_contains($deletedSearch['body'], 'Funcionário HTTP Editado') && str_contains($deletedSearch['body'], 'value="CX-FUNC" selected'), 'Consultas padrão excluem o registro e consulta histórica mantém a caixa selecionável');
+    checkHttp(!str_contains($activeSearch['body'], 'class="passivo-name"') && str_contains($deletedSearch['body'], 'Funcionário Http Editado') && str_contains($deletedSearch['body'], 'value="CX-FUNC" selected'), 'Consultas padrão excluem o registro e consulta histórica mantém a caixa selecionável');
     $deletedDetails = request('GET', $baseUrl . '/passivo/detalhes/' . $employeePassiveId, $cookieEmployee);
     checkHttp($deletedDetails['status'] === 200 && !str_contains($deletedDetails['body'], 'Restaurar registro'), 'Funcionário consulta dados preservados sem ação de restauração');
     $deletedExport = request('POST', $baseUrl . '/passivo/exportar', $cookieEmployee, ['_csrf_token' => $employeeCsrf, 'caixa' => 'CX-FUNC']);

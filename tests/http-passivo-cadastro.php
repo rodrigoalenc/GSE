@@ -49,7 +49,7 @@ $registrationBiaId = $registrationResolveId($registrationBia);
 $registrationFirstRows = $registrationBoxRows('10001');
 $registrationFollowingRows = $registrationBoxRows('10002');
 checkHttp($registrationBia['status'] === 302 && $registrationBiaId > 0
-    && array_column($registrationFirstRows, 'nome_completo') === ['Ana HTTP Automatica', 'Bia HTTP Automatica', 'Zeta HTTP Automatica']
+    && array_column($registrationFirstRows, 'nome_completo') === ['Ana HTTP Automatica', 'Bia Http Automatica', 'Zeta HTTP Automatica']
     && (int) $registrationFirstRows[1]['numero'] === (int) $registrationFirstRows[0]['numero'] + 1
     && (int) $registrationFirstRows[2]['numero'] === (int) $registrationFirstRows[1]['numero'] + 1
     && (int) $registrationFollowingRows[0]['numero'] === (int) $registrationFirstRows[2]['numero'] + 1,
@@ -70,7 +70,7 @@ $registrationFollowingNumber = (int) $registrationFollowingRows[0]['numero'];
 $registrationAlvaro = $registrationSubmit('Álvaro HTTP Automatica', 'existente', '10001');
 $registrationSecondRows = $registrationBoxRows('10001');
 checkHttp($registrationAlvaro['status'] === 302 && $registrationResolveId($registrationAlvaro) > 0
-    && array_column($registrationSecondRows, 'nome_completo') === ['Álvaro HTTP Automatica', 'Ana HTTP Automatica', 'Bia HTTP Automatica', 'Zeta HTTP Automatica']
+    && array_column($registrationSecondRows, 'nome_completo') === ['Álvaro Http Automatica', 'Ana HTTP Automatica', 'Bia Http Automatica', 'Zeta HTTP Automatica']
     && (int) $registrationBoxRows('10002')[0]['numero'] === $registrationFollowingNumber + 1,
     'Nova inclusão considera acentos na ordenação e desloca a numeração da caixa seguinte em uma posição');
 
@@ -107,7 +107,7 @@ foreach ($registrationXPath->query('//a[@class="passivo-name"]') as $registratio
     $registrationNames[] = trim($registrationNode->textContent);
 }
 checkHttp($registrationList['status'] === 200 && $registrationReload['status'] === 200
-    && $registrationNames === ['Álvaro HTTP Automatica', 'Ana HTTP Automatica', 'Bia HTTP Automatica', 'Zeta HTTP Automatica']
+    && $registrationNames === ['Álvaro Http Automatica', 'Ana HTTP Automatica', 'Bia Http Automatica', 'Zeta HTTP Automatica']
     && $registrationBeforeRetry === $registrationSnapshot(),
     'Consulta por número mantém a ordem alfabética da caixa após atualizar a página');
 

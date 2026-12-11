@@ -26,7 +26,7 @@ final class MovimentacaoMigrationTest extends DatabaseTestCase
     {
         $pdo = $this->versionEighteen();
         $pdo->exec("INSERT INTO turmas(id,nome_turma,nome_normalizado,ano_letivo) VALUES(71,'3º A legado','3º a legado',2026);
-            INSERT INTO alunos(id,nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(81,'Aluno legado','aluno legado','2010-01-01',71);
+            INSERT INTO alunos(id,nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(81,'Aluno Legado','aluno legado','2010-01-01',71);
             INSERT INTO dvas(id,id_aluno,data_vencimento,observacao) VALUES(91,81,'2027-01-01','Documento histórico')");
         $before = [];
         foreach (['turmas', 'alunos', 'dvas', 'alunos_passivo', 'request_receipts', 'security_audit'] as $table) {
@@ -48,7 +48,7 @@ final class MovimentacaoMigrationTest extends DatabaseTestCase
         foreach (['turmas_series', 'alunos_conferencias', 'alunos_movimentacao_lotes', 'alunos_movimentacoes', 'alunos_encerramento_turmas', 'turmas_progressao_destinos', 'alunos_progressao_anos'] as $table) {
             $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
         }
-        $this->assertSame(29, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(30, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
         $this->assertEmpty($pdo->query('PRAGMA foreign_key_check')->fetchAll());
     }
 

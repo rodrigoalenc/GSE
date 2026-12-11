@@ -118,7 +118,7 @@ final class AlunoImportacaoTest extends DatabaseTestCase
         $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM turmas')->fetchColumn());
         $this->assertSame(1, $model->import([$this->row('Segundo aluno', '1º Ano A')], 2027, $actor)['classes_created']);
         $this->assertSame(2, (int) $this->pdo->query('SELECT COUNT(*) FROM turmas')->fetchColumn());
-        $this->assertSame($firstClass, (int) $this->pdo->query("SELECT id_turma FROM alunos WHERE nome_completo = 'Primeiro aluno'")->fetchColumn());
+        $this->assertSame($firstClass, (int) $this->pdo->query("SELECT id_turma FROM alunos WHERE nome_completo = 'Primeiro Aluno'")->fetchColumn());
     }
 
     public function testTransferredAndOtherStatusesNeverImportEvenWhenTheirDataIsInvalid(): void
@@ -135,7 +135,7 @@ final class AlunoImportacaoTest extends DatabaseTestCase
         $model = new \AlunoImportacao();
         $this->assertCount(1, $model->preview($rows, 2026)['items']);
         $this->assertSame(['imported' => 1, 'classes_created' => 1, 'duplicates' => 0, 'review' => 0], $model->import($rows, 2026, $actor));
-        $this->assertSame('Aluno em curso', $this->pdo->query('SELECT nome_completo FROM alunos')->fetchColumn());
+        $this->assertSame('Aluno Em Curso', $this->pdo->query('SELECT nome_completo FROM alunos')->fetchColumn());
     }
 
     public function testInvalidEligibleDataOrYearFailsBeforeAnyWrite(): void

@@ -45,7 +45,7 @@ final class PassiveMigrationTest extends TestCase
         DatabaseInitializer::initialize($pdo, true);
         DatabaseInitializer::initialize($pdo, true);
 
-        $this->assertSame(29, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(30, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
         $this->assertSame([4, 9, 15], array_map('intval', $pdo->query('SELECT id FROM alunos_passivo ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
         $this->assertSame(20, (int) $pdo->query("SELECT seq FROM sqlite_sequence WHERE name = 'alunos_passivo'")->fetchColumn());
         $this->assertSame('jose legado', $pdo->query('SELECT nome_normalizado FROM alunos_passivo WHERE id = 4')->fetchColumn());
@@ -161,7 +161,7 @@ final class PassiveMigrationTest extends TestCase
             $this->assertSame($before[$index], $row);
         }
         $this->assertSame($sequence, $pdo->query("SELECT seq FROM sqlite_sequence WHERE name = 'alunos_passivo'")->fetchColumn());
-        $this->assertSame(29, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(30, (int) $pdo->query('PRAGMA user_version')->fetchColumn());
         $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM schema_migrations WHERE version = 16')->fetchColumn());
         $this->assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll());
         $this->assertSame('ok', $pdo->query('PRAGMA integrity_check')->fetchColumn());
@@ -217,10 +217,10 @@ final class PassiveMigrationTest extends TestCase
         $statement = $pdo->prepare('INSERT INTO alunos_passivo(id,nome_completo,nome_normalizado,caixa,caixa_normalizada,numero,numero_normalizado,ativo,localizacao_pendente,criado_em,atualizado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
         foreach ([
             [1, 'Completo', 'completo', 'A', 'a', '8', '8', 1, 0],
-            [2, 'Sem número', 'sem numero', 'A', 'a', null, null, 1, 0],
-            [3, 'Sem caixa', 'sem caixa', null, null, '9', '9', 0, 0],
-            [4, 'Número em branco', 'numero em branco', 'A', 'a', "\u{00A0}\u{2003}", null, 1, 0],
-            [5, 'Pendente preservado', 'pendente preservado', 'B', 'b', '1', '1', 1, 1],
+            [2, 'Sem Número', 'sem numero', 'A', 'a', null, null, 1, 0],
+            [3, 'Sem Caixa', 'sem caixa', null, null, '9', '9', 0, 0],
+            [4, 'Número Em Branco', 'numero em branco', 'A', 'a', "\u{00A0}\u{2003}", null, 1, 0],
+            [5, 'Pendente Preservado', 'pendente preservado', 'B', 'b', '1', '1', 1, 1],
         ] as $row) {
             $statement->execute([...$row, '2025-01-01 00:00:00', '2025-02-02 00:00:00']);
         }

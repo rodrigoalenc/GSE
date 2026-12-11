@@ -532,7 +532,7 @@ final class Aluno extends Model
 
     public static function normalizeName(string $name): string
     {
-        return TextNormalizer::displayName($name);
+        return TextNormalizer::studentName($name);
     }
 
     /**
@@ -543,7 +543,7 @@ final class Aluno extends Model
     private function validateAndNormalize(array $data, ?array $current = null): array|false
     {
         try {
-            $name = TextNormalizer::displayName((string) ($data['nome_completo'] ?? ''));
+            $name = self::normalizeName((string) ($data['nome_completo'] ?? ''));
             $comparisonName = TextNormalizer::comparisonKey($name);
         } catch (RuntimeException) {
             $this->lastErrorCode = 'invalid_name';

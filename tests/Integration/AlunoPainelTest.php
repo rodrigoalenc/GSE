@@ -16,7 +16,7 @@ final class AlunoPainelTest extends DatabaseTestCase
         $student = new \Aluno();
         $studentId = $student->cadastrar(
             [
-                'nome_completo' => '  Joao   Souza  ',
+                'nome_completo' => '  JOÃO   DA SILVA  ',
                 'data_nascimento' => '2010-05-10',
                 'id_turma' => $classId,
                 'telefone_aluno' => '(11) 99999-9999',
@@ -28,18 +28,19 @@ final class AlunoPainelTest extends DatabaseTestCase
 
         $this->assertIsInt($studentId);
         $saved = $student->buscarPorId($studentId);
-        $this->assertSame('Joao Souza', $saved['nome_completo']);
+        $this->assertSame('João da Silva', $saved['nome_completo']);
         $this->assertSame('11999999999', $saved['telefone_aluno']);
         $this->assertSame('1138888888', $saved['telefone_responsavel']);
-        $this->assertTrue($student->possivelDuplicidade('joao souza', '2010-05-10'));
+        $this->assertTrue($student->possivelDuplicidade('joão da silva', '2010-05-10'));
 
         $this->assertTrue($student->atualizar($studentId, [
-            'nome_completo' => 'Joao Atualizado',
+            'nome_completo' => 'joão-álvaro dos santos',
             'data_nascimento' => '2010-05-10',
             'id_turma' => $classId,
             'telefone_aluno' => '11911112222',
             'telefone_responsavel' => '',
         ]));
+        $this->assertSame('João-Álvaro dos Santos', $student->buscarPorId($studentId)['nome_completo']);
 
         $renewal = (new \Dva())->registrar($studentId, '2100-01-01', 'Renovada', $actorId);
         $this->assertIsArray($renewal);
@@ -103,7 +104,7 @@ final class AlunoPainelTest extends DatabaseTestCase
         foreach (\DvaStatus::ALL as $situacao) {
             $this->assertCount(1, $grupos[$situacao]);
         }
-        $this->assertSame('Sem % DVA', $grupos[\DvaStatus::SEM_DVA][0]['nome_completo']);
+        $this->assertSame('Sem % Dva', $grupos[\DvaStatus::SEM_DVA][0]['nome_completo']);
         $this->assertCount(5, $student->aniversariantesDoMesCompleto($today));
     }
 

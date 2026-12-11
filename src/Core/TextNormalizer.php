@@ -33,6 +33,18 @@ final class TextNormalizer
         return mb_strtolower(self::displayName($value), 'UTF-8');
     }
 
+    public static function studentName(string $value): string
+    {
+        $words = explode(' ', mb_convert_case(self::displayName($value), MB_CASE_TITLE, 'UTF-8'));
+        foreach ($words as $index => $word) {
+            if ($index > 0 && in_array($word, ['Da', 'Das', 'De', 'Do', 'Dos', 'E'], true)) {
+                $words[$index] = mb_strtolower($word, 'UTF-8');
+            }
+        }
+
+        return implode(' ', $words);
+    }
+
     /**
      * Gera uma chave destinada exclusivamente a pesquisas tolerantes a acentos.
      * A semantica de comparisonKey() permanece inalterada para os Modulos 1 e 2.

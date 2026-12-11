@@ -53,7 +53,7 @@ final class PassivoCsvTest extends DatabaseTestCase
     public function testBomPreviewAtomicConfirmationAndSingleUseToken(): void
     {
         $actor = $this->insertUsuario('Admin CSV');
-        $file = $this->csv("\xEF\xBB\xBFNome;Data;N\u{00FA}mero;Caixa\nJos\u{00E9} CSV;01/02/2000;1;CX-CSV\nAna CSV;2001-03-04;2;CX-CSV\n");
+        $file = $this->csv("\xEF\xBB\xBFNome;Data;N\u{00FA}mero;Caixa\nJOSÉ DA SILVA;01/02/2000;1;CX-CSV\nana dos anjos;2001-03-04;2;CX-CSV\n");
         $service = new \PassivoCsvService();
         $model = new \Passivo();
         $preview = $service->previewTrustedFile($file, $actor, $model);
@@ -75,12 +75,13 @@ final class PassivoCsvTest extends DatabaseTestCase
         $this->assertFileDoesNotExist($storedPath);
         $this->assertArrayNotHasKey($preview['token'], $_SESSION['passivo_import_previews'] ?? []);
         $this->assertSame(2, $model->paginate(['caixa' => 'cx-csv', 'ativo' => '1'])['total']);
+        $this->assertSame(['José da Silva', 'Ana dos Anjos'], $this->pdo->query('SELECT nome_completo FROM alunos_passivo ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN));
         $auditDescription = (string) $this->pdo->query(
             "SELECT description FROM security_audit WHERE action = 'passive.import_completed' ORDER BY id DESC LIMIT 1"
         )->fetchColumn();
         $this->assertStringContainsString('2 registros', $auditDescription);
-        $this->assertStringNotContainsString('José CSV', $auditDescription);
-        $this->assertStringNotContainsString('Ana CSV', $auditDescription);
+        $this->assertStringNotContainsString('José da Silva', $auditDescription);
+        $this->assertStringNotContainsString('Ana dos Anjos', $auditDescription);
         $this->assertFalse($service->confirm($preview['token'], $actor, $model));
         $this->assertSame('invalid_token', $service->lastErrorCode());
     }

@@ -27,7 +27,7 @@ final class VinculoEscolarMigrationTest extends DatabaseTestCase
     {
         $old = $this->versionTwentyOne();
         $old->exec("INSERT INTO turmas(id,nome_turma,nome_normalizado,ano_letivo) VALUES(71,'1º A legado','1º a legado',2026);
-            INSERT INTO alunos(id,nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(81,'Aluno legado','aluno legado','2010-01-01',71);
+            INSERT INTO alunos(id,nome_completo,nome_normalizado,data_nascimento,id_turma) VALUES(81,'Aluno Legado','aluno legado','2010-01-01',71);
             INSERT INTO dvas(id,id_aluno,data_vencimento,observacao) VALUES(91,81,'2027-01-01','Documento histórico')");
         $before = [];
         foreach (['alunos', 'turmas', 'dvas', 'alunos_passivo', 'alunos_movimentacoes', 'request_receipts', 'security_audit'] as $table) {
@@ -41,7 +41,7 @@ final class VinculoEscolarMigrationTest extends DatabaseTestCase
         $sql = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name LIKE '%vinculos%' ORDER BY name";
         $this->assertSame($this->pdo->query($sql)->fetchAll(), $old->query($sql)->fetchAll());
         $this->assertSame(1, (int) $old->query('SELECT COUNT(*) FROM schema_migrations WHERE version=22')->fetchColumn());
-        $this->assertSame(29, (int) $old->query('PRAGMA user_version')->fetchColumn());
+        $this->assertSame(30, (int) $old->query('PRAGMA user_version')->fetchColumn());
         $this->assertSame([], $old->query('PRAGMA foreign_key_check')->fetchAll());
     }
 

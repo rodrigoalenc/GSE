@@ -15,7 +15,7 @@ require_once __DIR__ . '/BackupSnapshot.php';
 
 final class DatabaseInitializer
 {
-    private const LATEST_VERSION = 29;
+    private const LATEST_VERSION = 30;
 
     public static function latestVersion(): int
     {
@@ -168,8 +168,27 @@ final class DatabaseInitializer
             28 => self::addColumnIfMissing($pdo, 'estoque_catalogo', 'preco_centavos',
                 'INTEGER CHECK (preco_centavos BETWEEN 0 AND 99999999999)'),
             29 => self::migrateOrderArchive($pdo),
+            30 => self::formatExistingStudentNames($pdo),
             default => throw new RuntimeException('Versao de migracao desconhecida.'),
         };
+    }
+
+    private static function formatExistingStudentNames(PDO $pdo): void
+    {
+        $nameKeys = [
+            'alunos' => TextNormalizer::comparisonKey(...),
+            'alunos_passivo' => TextNormalizer::searchKey(...),
+        ];
+        foreach ($nameKeys as $table => $nameKey) {
+            $update = $pdo->prepare("UPDATE {$table} SET nome_completo = :name, nome_normalizado = :name_key WHERE id = :id");
+            $rows = $pdo->query("SELECT id, nome_completo FROM {$table} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $name = TextNormalizer::studentName((string) $row['nome_completo']);
+                if ($name !== $row['nome_completo']) {
+                    $update->execute(['name' => $name, 'name_key' => $nameKey($name), 'id' => (int) $row['id']]);
+                }
+            }
+        }
     }
 
     private static function migrateOrderArchive(PDO $pdo): void

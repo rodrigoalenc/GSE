@@ -139,7 +139,7 @@ final class AlunoImportacao extends Model
                     continue;
                 }
 
-                $name = $this->formatStudentName(TextNormalizer::displayName($row['nome_completo']));
+                $name = Aluno::normalizeName($row['nome_completo']);
                 $class = TextNormalizer::displayName($row['turma']);
             } catch (RuntimeException $exception) {
                 throw new DomainException('O relatório contém texto inválido.', 0, $exception);
@@ -169,22 +169,6 @@ final class AlunoImportacao extends Model
         }
 
         return $valid;
-    }
-
-    private function formatStudentName(string $name): string
-    {
-        if ($name !== mb_strtoupper($name, 'UTF-8')) {
-            return $name;
-        }
-
-        $words = explode(' ', mb_convert_case($name, MB_CASE_TITLE, 'UTF-8'));
-        foreach ($words as $index => $word) {
-            if ($index > 0 && in_array($word, ['Da', 'Das', 'De', 'Do', 'Dos', 'E'], true)) {
-                $words[$index] = mb_strtolower($word, 'UTF-8');
-            }
-        }
-
-        return implode(' ', $words);
     }
 
     /**

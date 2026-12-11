@@ -632,7 +632,7 @@ final class Passivo extends Model
                 }
 
                 $normalized = $normalizedLocation;
-                $normalized['nome_completo'] = TextNormalizer::displayName((string) $student['nome_completo']);
+                $normalized['nome_completo'] = TextNormalizer::studentName((string) $student['nome_completo']);
                 $normalized['nome_normalizado'] = TextNormalizer::searchKey($normalized['nome_completo']);
                 $normalized['data_nascimento'] = (string) $student['data_nascimento'];
 
@@ -910,7 +910,7 @@ final class Passivo extends Model
         $this->lastErrorCode = null;
 
         try {
-            $name = TextNormalizer::displayName((string) ($data['nome_completo'] ?? $data['nome'] ?? ''));
+            $name = TextNormalizer::studentName((string) ($data['nome_completo'] ?? $data['nome'] ?? ''));
             $box = TextNormalizer::displayName((string) ($data['caixa'] ?? ''));
             $number = TextNormalizer::displayName((string) ($data['numero'] ?? ''));
         } catch (Throwable) {

@@ -34,10 +34,10 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
         $file = $this->temporaryFile();
         AlunoPdfFixture::write($file, [
             ['codigo_sgde' => '9000001', 'nome_completo' => 'ÁLVARO-JOSÉ DA SILVA', 'data_nascimento' => '10/03/2019', 'situacao' => 'Em curso'],
-            ['codigo_sgde' => '9000002', 'nome_completo' => 'Ana McDonald dos Anjos', 'data_nascimento' => '11/04/2019', 'situacao' => 'Em curso'],
+            ['codigo_sgde' => '9000002', 'nome_completo' => 'ana lúcia dos anjos', 'data_nascimento' => '11/04/2019', 'situacao' => 'Em curso'],
             ['codigo_sgde' => '9000003', 'nome_completo' => 'ALUNA FICTÍCIA GAMA', 'data_nascimento' => '12/05/2019', 'situacao' => 'Transferido'],
         ]);
-        $expectedNames = ['Álvaro-José da Silva', 'Ana McDonald dos Anjos'];
+        $expectedNames = ['Álvaro-José da Silva', 'Ana Lúcia dos Anjos'];
         $original = hash_file('sha256', $file);
         $service = new \AlunoPdfImportService();
 
