@@ -173,10 +173,6 @@
 
 .etiquetas-folha-passivo {
     box-sizing: border-box;
-    margin: 0 auto;
-    padding: 15mm 15mm 15mm 20mm;
-    width: 170mm;
-    height: 250mm;
     color: #000;
     background: #fff;
     font-family: "Times New Roman", Times, serif;
@@ -184,27 +180,63 @@
 }
 
 .etiquetas-folha-caixa {
-    border: 2px solid #000;
+    /* Tamanho e posição do retângulo no modelo do Word. */
+    position: relative;
+    width: 117.0693mm;
+    height: 222.4969mm;
+    margin: 24.9943mm 0 0 26.6776mm;
+    padding: 0 3.3262mm 3.3262mm;
+    text-align: left;
+    --etiquetas-recuo-registros: 7.1pt;
+    --etiquetas-recuo-nome: 35.45pt;
+    --etiquetas-entrelinhas: 1.72;
+}
+
+.etiquetas-moldura-caixa {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.etiquetas-folha-livro {
+    /* Margens do modelo do Word: 238 twips no topo e à esquerda, 249 nos outros lados. */
+    width: calc(210mm - 24.35pt);
+    height: calc(297mm - 24.35pt);
+    margin: 11.9pt 0 0 11.9pt;
+    --etiquetas-recuo-registros: 163.05pt;
+    --etiquetas-recuo-nome: 42.5pt;
+    --etiquetas-entrelinhas: 2.5;
 }
 
 .etiquetas-passivo-conteudo {
     height: 100%;
-    font-size: calc(14pt * var(--etiquetas-escala, 1));
-    line-height: 1.45;
+    font-size: calc(15pt * var(--etiquetas-escala, 1));
+    line-height: 1.24;
 }
 
 .etiquetas-passivo-escola {
-    font-size: .86em;
+    font-size: .6em;
     text-transform: uppercase;
 }
 
 .etiquetas-passivo-titulo {
-    margin: .1em 0 .65em;
-    font-size: 1.71em;
+    font-size: calc(4em / 3);
+    font-weight: 700;
+}
+
+.etiquetas-folha-livro .etiquetas-passivo-titulo {
+    text-align: center;
+}
+
+.etiquetas-folha-livro .etiquetas-passivo-registros {
     font-weight: 700;
 }
 
 .etiquetas-passivo-registros {
+    margin-inline-start: var(--etiquetas-recuo-registros);
+    line-height: var(--etiquetas-entrelinhas);
     white-space: pre-wrap;
 }
 
@@ -213,9 +245,24 @@
     break-inside: avoid;
 }
 
+.etiquetas-registro-numerado {
+    display: grid;
+    grid-template-columns: minmax(max-content, var(--etiquetas-recuo-nome)) minmax(0, 1fr);
+}
+
+.etiquetas-registro-numerado > :first-child {
+    white-space: nowrap;
+}
+
 .etiquetas-registros-colunas {
     column-count: 2;
     column-gap: 5mm;
+    margin-inline-start: 7.1pt;
+    --etiquetas-recuo-nome: 2.6em;
+}
+
+.etiquetas-pagina-passivo {
+    display: flow-root;
 }
 
 @media screen {
@@ -414,7 +461,6 @@
     }
 
     .etiquetas-pagina-passivo {
-        padding-top: 10mm;
         break-inside: avoid;
     }
 

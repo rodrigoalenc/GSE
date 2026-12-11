@@ -32,7 +32,12 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
     {
         $actor = $this->insertUsuario('Admin PDF original');
         $file = $this->temporaryFile();
-        AlunoPdfFixture::write($file);
+        AlunoPdfFixture::write($file, [
+            ['codigo_sgde' => '9000001', 'nome_completo' => 'ÁLVARO-JOSÉ DA SILVA', 'data_nascimento' => '10/03/2019', 'situacao' => 'Em curso'],
+            ['codigo_sgde' => '9000002', 'nome_completo' => 'Ana McDonald dos Anjos', 'data_nascimento' => '11/04/2019', 'situacao' => 'Em curso'],
+            ['codigo_sgde' => '9000003', 'nome_completo' => 'ALUNA FICTÍCIA GAMA', 'data_nascimento' => '12/05/2019', 'situacao' => 'Transferido'],
+        ]);
+        $expectedNames = ['Álvaro-José da Silva', 'Ana McDonald dos Anjos'];
         $original = hash_file('sha256', $file);
         $service = new \AlunoPdfImportService();
 
@@ -43,6 +48,7 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
         $this->assertSame(2, $preview['eligible']);
         $this->assertSame(1, $preview['ignored']);
         $this->assertSame(2, $preview['counts']['importar']);
+        $this->assertSame($expectedNames, array_column($preview['items'], 'nome_completo'));
         $this->assertGreaterThanOrEqual(time() + \AlunoPdfImportService::PREVIEW_TTL - 2, $preview['expires_at']);
         $this->assertSame($preview, $service->getPreview($preview['token'], $actor));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM alunos')->fetchColumn());
@@ -62,7 +68,7 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
         );
         $this->assertNull($service->getPreview($preview['token'], $actor));
         $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM dvas')->fetchColumn());
-        $this->assertSame(2, (int) $this->pdo->query('SELECT COUNT(*) FROM alunos')->fetchColumn());
+        $this->assertSame($expectedNames, $this->pdo->query('SELECT nome_completo FROM alunos ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN));
         $this->expectException(DomainException::class);
         $service->confirm($preview['token'], $actor);
     }
@@ -70,7 +76,7 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
     public function testNewPreviewReplacesPreviousTokenAndPersonalData(): void
     {
         $actor = $this->insertUsuario('Admin PDF substituir');
-        $oldName = 'ALUNO FICTICIO PREVIA ANTIGA';
+        $oldName = 'Aluno Ficticio Previa Antiga';
         $old = $this->seedPreview([$this->row($oldName, 'Turma antiga')], $actor);
         $file = $this->temporaryFile();
         AlunoPdfFixture::write($file, [[
@@ -84,7 +90,7 @@ final class AlunoPdfImportServiceTest extends DatabaseTestCase
         $this->assertNull($service->getPreview($old['token'], $actor));
         $this->assertCount(1, $_SESSION['aluno_pdf_previews']);
         $this->assertStringNotContainsString($oldName, serialize($_SESSION['aluno_pdf_previews']));
-        $this->assertSame('ALUNO FICTICIO PREVIA NOVA', $preview['items'][0]['nome_completo']);
+        $this->assertSame('Aluno Ficticio Previa Nova', $preview['items'][0]['nome_completo']);
     }
 
     public function testAnotherActorCannotReadOrConsumePreviewAndOwnerCanStillConfirm(): void

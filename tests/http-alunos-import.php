@@ -116,8 +116,8 @@ $importPreviewPage = static function (array $response) use ($baseUrl, $cookieAdm
 };
 $importPreview = $importPreviewPage($importUpload($importPdf, (string) $importYear));
 checkHttp($importPreview['status'] === 200
-    && str_contains($importPreview['body'], 'ALUNA IMPORTACAO HTTP UM')
-    && str_contains($importPreview['body'], 'ALUNO IMPORTACAO HTTP DOIS')
+    && str_contains($importPreview['body'], 'Aluna Importacao Http Um')
+    && str_contains($importPreview['body'], 'Aluno Importacao Http Dois')
     && preg_match('/transferid/iu', $importPreview['body']) === 1,
     'Prévia identifica alunos em curso e informa que transferidos serão ignorados');
 checkHttp($importCounts() === $importInitialCounts, 'Prévia do PDF não cria alunos nem turmas');
@@ -130,6 +130,7 @@ checkHttp($importConfirmed['status'] === 302, 'Confirmação da importação usa
 $importStudents = $importDb->query("SELECT a.nome_completo,a.data_nascimento,a.ativo,t.nome_turma,t.ano_letivo
     FROM alunos a LEFT JOIN turmas t ON t.id=a.id_turma WHERE a.nome_completo LIKE '%IMPORTACAO HTTP%' ORDER BY a.nome_completo")->fetchAll();
 checkHttp(count($importStudents) === 2
+    && array_column($importStudents, 'nome_completo') === ['Aluna Importacao Http Um', 'Aluno Importacao Http Dois']
     && array_column($importStudents, 'data_nascimento') === ['2011-05-10', '2011-06-20']
     && array_column($importStudents, 'ativo') === [1, 1]
     && array_column($importStudents, 'nome_turma') === [$importClassName, $importClassName]

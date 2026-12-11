@@ -68,7 +68,17 @@
         if (campo.value) {
             for (const linha of campo.value.split('\n')) {
                 const registro = document.createElement('div');
-                registro.textContent = linha;
+                const numerado = linha.match(/^(\d+\.)([ \t]+)(\S.*)$/);
+                if (numerado) {
+                    const numero = document.createElement('span');
+                    const nome = document.createElement('span');
+                    numero.textContent = numerado[1] + numerado[2];
+                    nome.textContent = numerado[3];
+                    registro.className = 'etiquetas-registro-numerado';
+                    registro.append(numero, nome);
+                } else {
+                    registro.textContent = linha;
+                }
                 registros.append(registro);
             }
         }

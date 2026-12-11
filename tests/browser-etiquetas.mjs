@@ -169,6 +169,55 @@ try {
         'Manual edits can differ across Caixa and Livro');
     await printA4('etiquetas-passivo', 2);
 
+    const printLayout = () => page.evaluate(`[...document.querySelectorAll('.etiquetas-folha-passivo')].map(folha => {
+        const mm = pixels => Math.round(pixels * 25.4 / 96 * 100) / 100;
+        const {x, y, width, height} = folha.getBoundingClientRect();
+        const pageY = folha.parentElement.getBoundingClientRect().y;
+        const registros = folha.querySelector('.etiquetas-passivo-registros');
+        const titulo = folha.querySelector('.etiquetas-passivo-titulo');
+        const numerosEmUmaLinha = [...registros.querySelectorAll('.etiquetas-registro-numerado > :first-child')].every(numero => {
+            const range = document.createRange();
+            range.selectNodeContents(numero);
+            return range.getClientRects().length === 1;
+        });
+        return {
+            bounds: [x, y - pageY, width, height].map(mm),
+            school: !!folha.querySelector('.etiquetas-passivo-escola'),
+            titleAlignment: getComputedStyle(titulo).textAlign,
+            columns: new Set([...registros.children].map(registro => registro.getBoundingClientRect().left)).size,
+            numerosEmUmaLinha,
+        };
+    })`);
+    await page.command('Emulation.setEmulatedMedia', {media: 'print'});
+    const compact = await printLayout();
+    const modelBounds = [[26.6776, 24.9943, 117.0693, 222.4969], [4.1981, 4.1981, 201.4099, 288.4099]];
+    assert.ok(compact.every(({bounds}, model) => bounds.every((value, index) =>
+        Math.abs(value - modelBounds[model][index]) < 0.02)), 'Each A4 page matches its Word model dimensions');
+    assert.deepEqual(compact.map(({school, titleAlignment, columns}) => ({school, titleAlignment, columns})), [
+        {school: true, titleAlignment: 'left', columns: 1},
+        {school: false, titleAlignment: 'center', columns: 1},
+    ], 'Each model uses its own heading and a single column when the list fits');
+    await page.command('Emulation.setEmulatedMedia', {media: ''});
+
+    const medium = Array.from({length: 22}, (_, index) => `${2300 + index}. Nome Fictício ${index + 1}`);
+    await upload('Caixa_Media.txt', medium.join('\n'));
+    await page.until("document.getElementById('caixa-titulo').value === 'CAIXA MEDIA'");
+    await printA4('etiquetas-passivo-medio', 2);
+    await page.command('Emulation.setEmulatedMedia', {media: 'print'});
+    const mediumLayout = await printLayout();
+    assert.deepEqual(mediumLayout.map(item => item.columns), [1, 2],
+        'Livro switches to two columns as soon as its taller rows overflow, independently of Caixa');
+    assert.ok(mediumLayout.every(item => item.numerosEmUmaLinha), 'Record numbers and their periods share one line');
+    await page.command('Emulation.setEmulatedMedia', {media: ''});
+
+    await upload('Caixa_Referencia.txt', medium.slice(0, 21).join('\n'));
+    await page.until("document.getElementById('caixa-titulo').value === 'CAIXA REFERENCIA'");
+    await printA4('etiquetas-passivo-referencia', 2);
+    await page.command('Emulation.setEmulatedMedia', {media: 'print'});
+    assert.deepEqual((await printLayout()).map(item => item.columns), [1, 1],
+        'Both models fit the same number of short records as the supplied single-column documents');
+    await page.command('Emulation.setEmulatedMedia', {media: ''});
+
     const dense = Array.from({length: 65}, (_, index) => `2026-${index + 1} - REGISTRO TESTE ${index + 1} FIM`);
     await upload('Caixa_Extensa.txt', dense.join('\n'));
     await page.until("document.getElementById('caixa-titulo').value === 'CAIXA EXTENSA'");
@@ -180,6 +229,8 @@ try {
     })`);
     assert.deepEqual(contents, [{records: 65, fits: true}, {records: 65, fits: true}],
         'An extensive import fits on one page per model with every record present');
+    assert.deepEqual((await printLayout()).map(item => item.columns), [2, 2],
+        'Both models keep their page dimensions and use two columns for an extensive list');
     await page.command('Emulation.setEmulatedMedia', {media: ''});
 
     await viewport(390, 844);
